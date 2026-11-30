@@ -174,7 +174,11 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
         reset.Click += (_, _) => CenterOffsets();
         shelf.ViewChanged += (_, _) => UpdateOffsets();
         page.ViewChanged += (_, _) => UpdateOffsets();
-        layout.Loaded += (_, _) => layout.DispatcherQueue.TryEnqueue(() => { CenterOffsets(); UpdateOffsets(); });
+        var initialOffsetTimer = layout.DispatcherQueue.CreateTimer();
+        initialOffsetTimer.Interval = TimeSpan.FromMilliseconds(800);
+        initialOffsetTimer.IsRepeating = false;
+        initialOffsetTimer.Tick += (_, _) => { CenterOffsets(); UpdateOffsets(); };
+        layout.Loaded += (_, _) => initialOffsetTimer.Start();
         if (smoke)
         {
             var timer = layout.DispatcherQueue.CreateTimer();
