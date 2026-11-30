@@ -63,8 +63,9 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         var rails = new CheckBox { Content = "Rails enabled", IsChecked = true };
         var chain = new ComboBox { Header = "Shelf → page vertical chaining" };
-        foreach (var mode in Enum.GetValues<ScrollingChainMode>()) chain.Items.Add(mode);
-        chain.SelectedItem = ScrollingChainMode.Auto;
+        var chainModes = Enum.GetValues<ScrollingChainMode>();
+        foreach (var mode in chainModes) chain.Items.Add(mode.ToString());
+        chain.SelectedIndex = Array.IndexOf(chainModes, ScrollingChainMode.Auto);
         var reset = new Button { Content = "Center offsets", VerticalAlignment = VerticalAlignment.Bottom };
         var readout = new TextBlock { FontFamily = new FontFamily("Consolas") };
         var wheelReadout = new TextBlock { Text = "Wheel events: 0", FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap };
@@ -125,7 +126,7 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
             shelf.VerticalScrollRailMode = rail;
             page.HorizontalScrollRailMode = rail;
             page.VerticalScrollRailMode = rail;
-            if (chain.SelectedItem is ScrollingChainMode mode) shelf.VerticalScrollChainMode = mode;
+            if (chain.SelectedIndex >= 0) shelf.VerticalScrollChainMode = chainModes[chain.SelectedIndex];
         }
         var immediate = new ScrollingScrollOptions(ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Ignore);
         var decay = new System.Numerics.Vector2(0.99f);
@@ -155,7 +156,8 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
             var target = toShelf ? shelf : page;
             if (mode == WheelMode.Velocity)
             {
-                float speed = (float)(ticks * 600);
+                // Calibrated near the Immediate mode's 48 DIPs per notch on the CI runner.
+                float speed = (float)(ticks * 240);
                 target.AddScrollVelocity(new System.Numerics.Vector2(toShelf ? speed : 0, toShelf ? 0 : speed), decay);
             }
             else
