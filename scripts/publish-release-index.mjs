@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { publishedBaseline } from './selective-builds.mjs';
 import { checkoutSource, commands, parseOptions, shaPattern, tagCount, verifyStable } from './release-publication.mjs';
+import { legacyWindowsInstaller, windowsDownloadName } from './windows-installer-names.mjs';
 
 const platforms = ['android', 'windows'];
 const name = 'latest-versions.json';
@@ -14,7 +15,6 @@ const indexLimit = 16 * 1024;
 const manifestLimit = 1024 * 1024;
 const start = '<!-- music-release-downloads:start -->';
 const end = '<!-- music-release-downloads:end -->';
-const installer = 'MusicWindows-win-x64-Setup.exe';
 const redirects = new Set([301, 302, 303, 307, 308]);
 const assetHosts = new Set(['release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
 
@@ -83,7 +83,7 @@ async function verifyPublicIndex(url, tagged, bytes, label, fetch, pause) {
   }
 }
 
-function downloadNotes(original, repository, index) {
+function downloadNotes(original, repository, index, installer) {
   if (original !== null && typeof original !== 'string') throw new Error('Invalid release notes.');
   const body = original ?? '';
   const link = (tag, asset, label) => `[${label}](https://github.com/${repository}/releases/download/${tag}/${asset})`;
@@ -121,7 +121,6 @@ function discover(platform, releases, io, cachedAssets) {
   const tag = `v${manifest.version}`;
   const release = releases.find(r => r.tag_name === tag);
   verifyStable(release, { tag, sha });
-  if (platform === 'windows' && !manifest.artifacts.some(asset => asset.name === installer)) throw new Error('Missing Windows installer.');
   const artifacts = platform === 'android' ? [{ name: manifest.apk, sha256: manifest.sha256 }] : manifest.artifacts;
   const get = name => {
     const matches = cachedAssets(release.id).filter(asset => asset.name === name);
@@ -131,18 +130,21 @@ function discover(platform, releases, io, cachedAssets) {
   };
   const manifestName = platform === 'android' ? 'release.json' : 'windows-release.json';
   get(manifestName);
-  const setup = platform === 'android' ? manifest.apk : installer;
+  const setup = platform === 'android' ? manifest.apk : windowsDownloadName(manifest.version, cachedAssets(release.id));
+  const canonical = platform === 'android' ? manifest.apk : legacyWindowsInstaller;
   const checksum = io.readAsset(get(`${setup}.sha256`), 1024).toString();
   const line = ({ name, sha256 }) => `${sha256}  ${name}`;
   const expected = new Map(artifacts.map(asset => [asset.name, asset]));
-  if (checksum.replace(/\r\n/g, '\n') !== `${line(expected.get(setup))}\n`) throw new Error('Installer checksum conflict: ' + setup);
+  const setupDigest = expected.get(canonical).sha256;
+  if (checksum.replace(/\r\n/g, '\n') !== `${line({ name: setup, sha256: setupDigest })}\n`) throw new Error('Installer checksum conflict: ' + setup);
   if (platform === 'windows') {
-    const required = [setup, `MusicWindows-${manifest.version}-win-x64-full.nupkg`, 'releases.win-x64.json', 'assets.win-x64.json', 'RELEASES-win-x64'];
+    const required = [canonical, `MusicWindows-${manifest.version}-win-x64-full.nupkg`, 'releases.win-x64.json', 'assets.win-x64.json', 'RELEASES-win-x64'];
     const sums = io.readAsset(get('SHA256SUMS'), 4096).toString().split(/\r?\n/);
     if (artifacts.length !== required.length || sums.pop() !== '' || sums.length !== required.length || required.some(name => !expected.has(name) || !sums.includes(line(expected.get(name))))) throw new Error('Windows checksum inventory conflict.');
   }
+  if (setup !== canonical) io.verifyDigest(get(setup), setupDigest);
   for (const { name, sha256 } of artifacts) io.verifyDigest(get(name), sha256);
-  return { tag, sha };
+  return { tag, sha, setup };
 }
 
 export async function main(argv = process.argv.slice(2), { root = fileURLToPath(new URL('..', import.meta.url)), run, fetch = globalThis.fetch, pause = delay, output = console.log } = {}) {
@@ -184,11 +186,13 @@ export async function main(argv = process.argv.slice(2), { root = fileURLToPath(
   };
 
   const index = { schema: 1 };
+  let installer;
   for (const p of platforms) {
     const publication = discover(p, releases, io, cachedAssets);
     if (args[`${p}-published`] === 'true' && (publication.tag !== source.tag || publication.sha !== source.sha)) throw new Error(`Expected verified ${p === 'android' ? 'Android' : 'Windows'} publication on ${source.tag}.`);
     if (publication.sha !== source.sha) io.invoke('git', ['-C', root, 'merge-base', '--is-ancestor', publication.sha, source.sha]);
     index[p] = publication.tag;
+    if (p === 'windows') installer = publication.setup;
   }
   const bytes = Buffer.from(JSON.stringify(index) + '\n');
   if (bytes.length > indexLimit) throw new Error('Release index exceeds 16 KiB.');
@@ -202,7 +206,7 @@ export async function main(argv = process.argv.slice(2), { root = fileURLToPath(
     } catch (error) { throw new Error(`Release index conflict: ${error.message}`); }
     return true;
   };
-  const body = downloadNotes(candidate.body, args.repository, index);
+  const body = downloadNotes(candidate.body, args.repository, index, installer);
   if (!readIndex()) {
     const directory = mkdtempSync(join(tmpdir(), 'music-release-index-'));
     try {

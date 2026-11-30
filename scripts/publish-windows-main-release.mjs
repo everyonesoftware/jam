@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Publish the unchanged Velopack inventory on the normal stable Music release.
+// Publish the unchanged Velopack inventory and versioned installer download on the normal stable Music release.
 // windows-v/signing=unsigned-preview inside the manifest are legacy packaging
 // compatibility fields only. Never create/delete a legacy bridge release here.
 import { spawnSync } from 'node:child_process';

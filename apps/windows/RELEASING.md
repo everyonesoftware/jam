@@ -46,7 +46,7 @@ python scripts/build-windows-installer.py --allow-unsigned
 
 The default output is `dist/windows/<version>/`. Nonempty output directories are rejected, not silently overwritten. `publish/` contains the complete application and `releases/` contains:
 
-- `MusicWindows-win-x64-Setup.exe` — installer.
+- `MusicWindows-win-x64-Setup.exe` — validated installer and compatibility asset. Stable publication also stages the same bytes as the recommended download `MusicWindows-0.1.N-win-x64-Setup.exe` with its own `.sha256` sidecar. The version comes from the validated build, and the original Velopack inventory is unchanged.
 - `MusicWindows-<version>-win-x64-full.nupkg` — full update package.
 - `releases.win-x64.json` — Velopack update feed.
 - `assets.win-x64.json` and `RELEASES-win-x64` — packaging/legacy indexes.

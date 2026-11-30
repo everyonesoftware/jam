@@ -13,7 +13,7 @@ const base = `https://github.com/${repo}/releases`;
 const tagged = `${base}/download/v0.1.3/${indexName}`;
 const latestUrl = `${base}/latest/download/${indexName}`;
 const cdn = 'https://release-assets.githubusercontent.com/fixture?signature=test';
-const setup = ({ latest: latestVersion = 2, corrupt = false, index, rejectPromotion = false, missingWindows = false, changed = 'windows', main = 3, divergent = false, badDigest = false, publicResponse } = {}) => {
+const setup = ({ latest: latestVersion = 2, corrupt = false, index, rejectPromotion = false, missingWindows = false, changed = 'windows', main = 3, divergent = false, badDigest = false, publicResponse, windowsDownload = 'versioned' } = {}) => {
   let latest = release(latestVersion), next = 100;
   const writes = [], files = new Map(), releases = [release(3), release(2), release(1)];
   const digest = createHash('sha256').update('x').digest('hex');
@@ -52,7 +52,12 @@ const setup = ({ latest: latestVersion = 2, corrupt = false, index, rejectPromot
   add(android, 'release.json', JSON.stringify({ version, tag: `v${version}`, count: android, sha: sha(android), apk, bytes: 1, sha256: digest }));
   const win = ['MusicWindows-win-x64-Setup.exe', `MusicWindows-0.1.${windows}-win-x64-full.nupkg`, 'releases.win-x64.json', 'assets.win-x64.json', 'RELEASES-win-x64'];
   for (const name of win) if (!missingWindows || name !== win[1]) add(windows, name, 'x', badDigest && name === win[1] ? 'a'.repeat(64) : digest);
-  add(windows, `${win[0]}.sha256`, `${digest}  ${win[0]}\n`);
+  const filename = `MusicWindows-0.1.${windows}-win-x64-Setup.exe`;
+  if (windowsDownload === 'legacy') add(windows, `${win[0]}.sha256`, `${digest}  ${win[0]}\n`);
+  else {
+    add(windows, filename, windowsDownload === 'bad-digest' ? 'y' : 'x', windowsDownload === 'bad-digest' ? 'a'.repeat(64) : digest);
+    if (windowsDownload !== 'partial') add(windows, `${filename}.sha256`, `${digest}  ${windowsDownload === 'bad-checksum' ? win[0] : filename}\n`);
+  }
   add(windows, 'SHA256SUMS', win.map(name => `${digest}  ${name}\r\n`).join(''));
   add(windows, 'windows-release.json', JSON.stringify({ version: `0.1.${windows}`, tag: `windows-v0.1.${windows}`, count: windows, sha: sha(windows), platform: 'windows-x64', signing: 'unsigned-preview', artifacts: win.map(name => ({ name, bytes: 1, sha256: digest })) }));
   if (index) add(3, indexName, index);
@@ -159,16 +164,28 @@ test('verified split publications produce one immutable index and compact versio
   assert.deepEqual(fixture.writes, ['upload', 'promote']);
   assert.match(fixture.latest().body, /^Original notes\n/);
   assert.match(fixture.latest().body, /v0\.1\.2\/Music-0\.1\.2\.apk[)]/);
-  assert.match(fixture.latest().body, /v0\.1\.3\/MusicWindows-win-x64-Setup\.exe[)]/);
+  assert.match(fixture.latest().body, /v0\.1\.3\/MusicWindows-0\.1\.3-win-x64-Setup\.exe[)]/);
+  assert.match(fixture.latest().body, /v0\.1\.3\/MusicWindows-0\.1\.3-win-x64-Setup\.exe\.sha256[)]/);
   assert.match(fixture.latest().body, /unsigned/i);
   await fixture.exec();
   assert.deepEqual(fixture.writes, ['upload', 'promote']);
+});
+
+test('Android-only promotion keeps the original Windows download URLs for a historical release', async () => {
+  const fixture = setup({ changed: 'android', windowsDownload: 'legacy' });
+  const { index } = await fixture.exec();
+  assert.equal(index.windows, 'v0.1.2');
+  assert.match(fixture.latest().body, /v0\.1\.2\/MusicWindows-win-x64-Setup\.exe[)]/);
+  assert.match(fixture.latest().body, /v0\.1\.2\/MusicWindows-win-x64-Setup\.exe\.sha256[)]/);
 });
 
 test('failed eligibility, partial Windows inventory and conflicting/readback index leave Latest unchanged', async () => {
   for (const [options, platforms, error, writes] of [
     [{}, ['android'], /required Windows/i, []],
     [{ missingWindows: true }, ['windows'], /verified.*Windows/i, []],
+    [{ windowsDownload: 'partial' }, ['windows'], /verified.*Windows/i, []],
+    [{ windowsDownload: 'bad-checksum' }, ['windows'], /checksum conflict.*Setup\.exe/i, []],
+    [{ windowsDownload: 'bad-digest' }, ['windows'], /digest conflict.*Setup\.exe/i, []],
     [{ badDigest: true }, ['windows'], /digest conflict.*nupkg/i, []],
     [{ index: '{"different":1}\n' }, ['windows'], /index.*conflict/i, []],
     [{ corrupt: true }, ['windows'], /index.*conflict/i, ['upload']],

@@ -36,6 +36,20 @@ test('selects each platform independently, retaining older installers across pla
   assert.equal(replaceDownloads(updated, table, { readme: true }), updated);
 });
 
+test('preview prefers the exact versioned Windows installer pair over legacy names', async () => {
+  const { collectDownloads } = await import('../scripts/current-downloads.mjs');
+  const old = release('0.1.9', { windows: true });
+  const published = release('0.1.10', { windows: true });
+  const download = 'MusicWindows-0.1.10-win-x64-Setup.exe';
+  const versioned = published.assets.map(a => ({ ...a, name: a.name.replace('MusicWindows-win-x64-Setup.exe', download), browser_download_url: a.browser_download_url.replace('MusicWindows-win-x64-Setup.exe', download) }));
+  published.assets.push(...versioned);
+  const selected = collectDownloads([old, published], repository).windows;
+  assert.ok(selected.url.endsWith(`/${download}`));
+  assert.equal(selected.checksum, `${selected.url}.sha256`);
+  published.assets.pop();
+  assert.equal(collectDownloads([old, published], repository).windows.version, old.tag_name.slice(1));
+});
+
 test('rejects incomplete, unsafe, draft and generic prerelease downloads; supports explicit Windows previews', async () => {
   const { collectDownloads, replaceDownloads } = await import('../scripts/current-downloads.mjs');
   const old = release('0.1.9', { windows: true, android: true });

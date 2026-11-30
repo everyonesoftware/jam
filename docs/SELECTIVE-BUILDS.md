@@ -40,6 +40,8 @@ Once all required platforms have published, the final job attaches and verifies 
 
 The existing package validator's `windows-release.json` retains legacy internal `tag: windows-v0.1.N` and `signing: unsigned-preview` fields without creating that GitHub tag/release. The stable publisher validates those original bytes before upload, and discovery verifies the actual main `v0.1.N` tag separately. These compatibility fields do not claim code signing or designate the GitHub release as a prerelease.
 
+New stable Windows publications require the original Velopack inventory plus the versioned installer and its dedicated checksum. A partial versioned pair cannot advance the baseline or be linked in the release notes. Older stable releases can still qualify with their original unversioned installer and checksum.
+
 Versions remain the existing full-history `0.1.<commit-count>` scheme. Components advance only when actually published, so gaps and different current versions across platforms are expected. Installers retain their original source/version identity; no unchanged binary is relabeled as a newer version.
 
 ## Independent Windows publication recovery

@@ -8,8 +8,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve, join, dirname } from 'node:path';
 import { enrichManifest } from './release-changelog.mjs';
+import { legacyWindowsInstaller as INSTALLER, versionedWindowsInstaller } from './windows-installer-names.mjs';
 
-export const INSTALLER = 'MusicWindows-win-x64-Setup.exe';
+export { INSTALLER };
 const shaPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 function invoke(run, command, args, extra = {}) {
   const result = run(command, args, { encoding: 'utf8', shell: false, maxBuffer: 16 * 1024 * 1024, ...extra });
@@ -88,11 +89,16 @@ export async function attachWindowsInstaller({ directory, repository, source, in
   // manifest into the unchanged exact-equality Python validator.
   const enriched = changelog === null ? null : Buffer.from(enrichManifest({ manifest: JSON.parse(readFileSync(join(directory, 'windows-release.json'), 'utf8')), changelog, root, platform: 'windows', run, compatibilityLimit: 65536 }));
   if (enriched) expectedFiles.set('windows-release.json', { bytes: enriched.length, sha256: createHash('sha256').update(enriched).digest('hex') });
-  expectedFiles.set(INSTALLER, local);
-  expectedFiles.set(`${INSTALLER}.sha256`, { bytes: Buffer.byteLength(local.checksum), sha256: createHash('sha256').update(local.checksum).digest('hex') });
+  // Keep the original validated Velopack inventory. Only new full publications
+  // also stage the exact same installer bytes under a versioned download name.
+  const download = includeUpdateFeed ? versionedWindowsInstaller(source.version) : INSTALLER;
+  const checksumName = `${download}.sha256`;
+  const checksum = includeUpdateFeed ? `${local.sha256}  ${download}\n` : local.checksum;
+  expectedFiles.set(download, local);
+  expectedFiles.set(checksumName, { bytes: Buffer.byteLength(checksum), sha256: createHash('sha256').update(checksum).digest('hex') });
   const tag = `v${source.version}`;
   const prefix = `repos/${repository}`;
-  const names = includeUpdateFeed ? [...inventory.map(item => item.name), `${INSTALLER}.sha256`] : [INSTALLER, `${INSTALLER}.sha256`];
+  const names = includeUpdateFeed ? [...inventory.map(item => item.name), download, checksumName] : [INSTALLER, checksumName];
   const api = (path, { optional = false, ...extra } = {}) => {
     const args = ['api', `${prefix}/${path}`];
     const result = run('gh', args, { encoding: 'utf8', shell: false, maxBuffer: 16 * 1024 * 1024, ...extra });
@@ -154,7 +160,8 @@ export async function attachWindowsInstaller({ directory, repository, source, in
     const staged = readFileSync(local.path);
     if (staged.length !== local.bytes || createHash('sha256').update(staged).digest('hex') !== local.sha256) throw new Error('Local installer changed before upload.');
     writeFileSync(join(temporary, INSTALLER), staged, { flag: 'wx' });
-    writeFileSync(join(temporary, `${INSTALLER}.sha256`), local.checksum, { flag: 'wx' });
+    if (download !== INSTALLER) writeFileSync(join(temporary, download), staged, { flag: 'wx' });
+    writeFileSync(join(temporary, checksumName), checksum, { flag: 'wx' });
     if (includeUpdateFeed) {
       if (!isDeepStrictEqual(fullInventory(directory, source), inventory)) throw new Error('Local inventory changed before upload.');
       for (const item of inventory.filter(item => item.name !== INSTALLER)) {
@@ -173,7 +180,7 @@ export async function attachWindowsInstaller({ directory, repository, source, in
         invoke(run, 'gh', ['api', `${prefix}/releases/assets/${asset.id}`, '-H', 'Accept: application/octet-stream'], { encoding: null, stdio: ['ignore', fd, 'pipe'] });
       } finally { closeSync(fd); }
       const bytes = readFileSync(destination);
-      if (bytes.length !== expected.bytes || createHash('sha256').update(bytes).digest('hex') !== expected.sha256 || (asset.name === `${INSTALLER}.sha256` && !bytes.equals(Buffer.from(local.checksum)))) throw new Error('Remote asset bytes/checksum conflict: ' + asset.name);
+      if (bytes.length !== expected.bytes || createHash('sha256').update(bytes).digest('hex') !== expected.sha256) throw new Error('Remote asset bytes/checksum conflict: ' + asset.name);
     };
     // Check all existing bytes before any write: a missing checksum is repairable, a conflict is not.
     for (const asset of before.filter(a => names.includes(a.name))) verifyAsset(asset);

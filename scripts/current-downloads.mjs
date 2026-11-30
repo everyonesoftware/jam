@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { legacyWindowsInstaller, windowsDownloadName } from './windows-installer-names.mjs';
 
 const start = '<!-- current-downloads:start -->';
 const end = '<!-- current-downloads:end -->';
@@ -21,14 +22,14 @@ export function collectDownloads(releases, repository) {
     const version = versionOf(release);
     for (const platform of ['windows', 'android']) {
       if (inventory[platform] || (release.prerelease && !release.tag_name.startsWith('windows-')) || (platform === 'android' && release.tag_name.startsWith('windows-'))) continue;
-      const name = platform === 'windows' ? 'MusicWindows-win-x64-Setup.exe' : `Music-${version}.apk`;
+      const name = platform === 'windows' ? windowsDownloadName(version, release.assets) : `Music-${version}.apk`;
       const expected = `https://github.com/${repository}/releases/download/${release.tag_name}/`;
       const find = file => {
         const matches = release.assets.filter(a => a.name === file);
         return matches.length === 1 && matches[0].state === 'uploaded' && matches[0].size > 0 && matches[0].browser_download_url === expected + file ? matches[0] : null;
       };
       const installer = find(name);
-      const checksum = find(`${name}.sha256`) ?? (platform === 'windows' && release.tag_name.startsWith('windows-') ? find('SHA256SUMS') : null);
+      const checksum = find(`${name}.sha256`) ?? (name === legacyWindowsInstaller && release.tag_name.startsWith('windows-') ? find('SHA256SUMS') : null);
       if (!installer || !checksum) continue;
       inventory[platform] = { version, tag: release.tag_name, url: installer.browser_download_url, checksum: checksum.browser_download_url };
     }

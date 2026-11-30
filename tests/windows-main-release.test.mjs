@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 const script = new URL('../scripts/publish-windows-main-release.mjs', import.meta.url);
 const sha = 'a'.repeat(40), root = '/fixture/source';
 const installer = 'MusicWindows-win-x64-Setup.exe';
+const publicInstaller = 'MusicWindows-0.1.43-win-x64-Setup.exe';
 const hash = b => createHash('sha256').update(b).digest('hex');
 const ok = v => ({ status: 0, stdout: typeof v === 'string' ? v : JSON.stringify(v), stderr: '' });
 function fixture(t, changes = {}) {
@@ -137,12 +138,15 @@ test('Windows-only release notes describe unsigned installer without preview bra
   assert.doesNotMatch(notes, /preview/i);
 });
 
-test('publishes all seven original inventory files plus installer checksum to stable main, idempotently', async t => {
+test('publishes the versioned installer and checksum alongside the unchanged seven-file inventory, idempotently', async t => {
   const f = fixture(t), metadata = structuredClone(f.release);
   const result = await f.invoke();
   assert.equal(result.tag, 'v0.1.43');
-  assert.deepEqual([...result.uploaded].sort(), [...f.names, installer + '.sha256'].sort());
+  assert.deepEqual([...result.uploaded].sort(), [...f.names, publicInstaller, publicInstaller + '.sha256'].sort());
   for (const [name, bytes] of f.original) assert.deepEqual(f.content.get(f.assets.find(a => a.name === name).id), bytes);
+  const downloaded = name => f.content.get(f.assets.find(a => a.name === name).id);
+  assert.deepEqual(downloaded(publicInstaller), f.original.get(installer));
+  assert.equal(downloaded(`${publicInstaller}.sha256`).toString(), `${hash(downloaded(publicInstaller))}  ${publicInstaller}\n`);
   assert.deepEqual(f.release, metadata);
   assert.deepEqual(f.assets[0], { id: 1, name: 'Music.apk', size: 4, state: 'uploaded', label: 'Keep' });
   assert.deepEqual((await f.invoke()).uploaded, []);
@@ -185,7 +189,7 @@ test('installer-only stable main release gains the missing feed without replacin
   }
   const before = structuredClone(f.assets);
   const result = await f.invoke();
-  assert.deepEqual(result.uploaded.sort(), f.names.filter(n => n !== installer).sort());
+  assert.deepEqual(result.uploaded.sort(), [...f.names.filter(n => n !== installer), publicInstaller, publicInstaller + '.sha256'].sort());
   assert.deepEqual(f.assets.slice(0, before.length), before);
 });
 
@@ -196,9 +200,9 @@ test('source build mutations after validation cannot affect uploaded snapshot by
   assert.deepEqual(f.content.get(asset.id), f.original.get(asset.name));
 });
 
-for (const name of ['releases.win-x64.json', 'windows-release.json', 'SHA256SUMS']) {
+for (const name of ['releases.win-x64.json', 'windows-release.json', 'SHA256SUMS', publicInstaller]) {
   test(`conflicting existing ${name} blocks all uploads`, async t => {
-    const f = fixture(t), bytes = Buffer.alloc(f.original.get(name).length);
+    const f = fixture(t), bytes = Buffer.alloc(f.original.get(name === publicInstaller ? installer : name).length);
     f.assets.push({ id: 2, name, size: bytes.length, state: 'uploaded' });
     f.content.set(2, bytes);
     await assert.rejects(f.invoke(), /conflict/);
@@ -285,6 +289,9 @@ test('real strict Python validates original ZIP/feed and Node publishes enriched
   await attachWindowsInstaller({ directory, repository: 'owner/music', source, root: checkout, run, includeUpdateFeed: true, changelog });
   assert.equal(validations, 1);
   assert.deepEqual(JSON.parse(content.get(assets.find(a => a.name === 'windows-release.json').id)), { ...JSON.parse(original), changelog });
+  const download = 'MusicWindows-0.1.1-win-x64-Setup.exe';
+  assert.deepEqual(content.get(assets.find(a => a.name === download).id), pe);
+  assert.equal(content.get(assets.find(a => a.name === `${download}.sha256`).id).toString(), `${hash(pe)}  ${download}\n`);
   assert.deepEqual(readFileSync(join(directory, 'windows-release.json')), original);
 });
 

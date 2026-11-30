@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { legacyWindowsInstaller, windowsDownloadName } from './windows-installer-names.mjs';
 
 const components = ['android', 'windows', 'web'];
 const shaPattern = /^[a-f0-9]{40}$/;
@@ -81,11 +82,13 @@ export function publishedBaseline(component, { api }) {
     const count = Number(pattern.exec(release.tag_name)[1]);
     if (!Number.isSafeInteger(count) || count > (windows ? 65534 : 2_100_000_000)) throw new Error('Invalid published version.');
     const version = `0.1.${count}`, tag = release.tag_name;
-    const names = windows ? ['MusicWindows-win-x64-Setup.exe', `MusicWindows-${version}-win-x64-full.nupkg`, 'releases.win-x64.json', 'assets.win-x64.json', 'RELEASES-win-x64', 'windows-release.json', 'SHA256SUMS'] : [`Music-${version}.apk`, `Music-${version}.apk.sha256`, 'release.json'];
-    // Stable Windows publication includes the installer checksum in addition to
-    // the legacy Velopack inventory. EXE-only mirrors are not publications.
-    if (windows && !legacyWindows(release)) names.push('MusicWindows-win-x64-Setup.exe.sha256');
+    const names = windows ? [legacyWindowsInstaller, `MusicWindows-${version}-win-x64-full.nupkg`, 'releases.win-x64.json', 'assets.win-x64.json', 'RELEASES-win-x64', 'windows-release.json', 'SHA256SUMS'] : [`Music-${version}.apk`, `Music-${version}.apk.sha256`, 'release.json'];
     const assets = api(`releases/${release.id}/assets?per_page=100`, { paginate: true }).flat();
+    const download = windows && !legacyWindows(release) ? windowsDownloadName(version, assets) : null;
+    if (download) {
+      if (download !== legacyWindowsInstaller) names.push(download);
+      names.push(`${download}.sha256`);
+    }
     // An unpublished/incomplete platform cannot become the successful baseline.
     if (!names.every(name => assets.filter(asset => asset.name === name && asset.state === 'uploaded' && asset.size > 0).length === 1)) continue;
     const asset = assets.find(asset => asset.name === (windows ? 'windows-release.json' : 'release.json'));
@@ -101,6 +104,7 @@ export function publishedBaseline(component, { api }) {
         const entries = manifest.artifacts.filter(entry => entry.name === name);
         if (entries.length !== 1 || entries[0].bytes !== assets.find(a => a.name === name).size || !/^[a-f0-9]{64}$/.test(entries[0].sha256)) throw new Error('Windows published asset metadata mismatch.');
       }
+      if (download && download !== legacyWindowsInstaller && assets.find(a => a.name === download).size !== assets.find(a => a.name === legacyWindowsInstaller).size) throw new Error('Windows installer size mismatch.');
     } else if (manifest.apk !== names[0] || manifest.bytes !== assets.find(a => a.name === names[0]).size || !/^[a-f0-9]{64}$/.test(manifest.sha256)) throw new Error('Android published asset metadata mismatch.');
     let object = api(`git/ref/tags/${tag}`).object;
     const seen = new Set();
