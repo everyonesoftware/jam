@@ -69,8 +69,8 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
         var readout = new TextBlock { FontFamily = new FontFamily("Consolas") };
         var wheelReadout = new TextBlock { Text = "Wheel events: 0", FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap };
         var wheelMode = new ComboBox { Header = "Mouse-wheel mode" };
-        foreach (var mode in Enum.GetValues<WheelMode>()) wheelMode.Items.Add(mode);
-        wheelMode.SelectedItem = WheelMode.Velocity;
+        foreach (var mode in Enum.GetNames<WheelMode>()) wheelMode.Items.Add(mode);
+        wheelMode.SelectedIndex = (int)WheelMode.Velocity;
         controls.Children.Add(rails);
         controls.Children.Add(chain);
         controls.Children.Add(wheelMode);
@@ -139,15 +139,16 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
         }
         void ApplyWheelMode()
         {
-            page.IgnoredInputKinds = shelf.IgnoredInputKinds = wheelMode.SelectedItem is WheelMode.Native
-                ? ScrollingInputKinds.None : ScrollingInputKinds.MouseWheel;
+            page.IgnoredInputKinds = shelf.IgnoredInputKinds = wheelMode.SelectedIndex > 0
+                ? ScrollingInputKinds.MouseWheel : ScrollingInputKinds.None;
             wheelEvents = 0;
             wheelReadout.Text = "Wheel events: 0";
         }
         string RouteWheel(bool inPage, bool inShelf, bool horizontal, bool shift, int delta)
         {
-            if (wheelMode.SelectedItem is not WheelMode mode || mode == WheelMode.Native || !inPage || delta == 0)
+            if (wheelMode.SelectedIndex <= 0 || !inPage || delta == 0)
                 return "native";
+            var mode = (WheelMode)wheelMode.SelectedIndex;
             bool toShelf = inShelf && (horizontal || shift);
             if (!toShelf && (horizontal || shift)) return "none";
             double ticks = (horizontal ? delta : -delta) / 120.0;
