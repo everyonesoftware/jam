@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -26,6 +27,10 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
 {
     private readonly Microsoft.UI.Xaml.XamlTypeInfo.XamlControlsXamlMetaDataProvider metadata = new();
     private Window? window;
+    [DllImport("user32.dll")]
+    private static extern nint GetWindowDpiAwarenessContext(nint hwnd);
+    [DllImport("user32.dll")]
+    private static extern int AreDpiAwarenessContextsEqual(nint first, nint second);
     public IXamlType GetXamlType(Type type) => metadata.GetXamlType(type);
     public IXamlType GetXamlType(string name) => metadata.GetXamlType(name);
     public XmlnsDefinition[] GetXmlnsDefinitions() => metadata.GetXmlnsDefinitions();
@@ -43,7 +48,7 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
 
     private Grid BuildLab(bool smoke)
     {
-        var layout = new Grid();
+        var layout = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition());
         var header = new StackPanel { Padding = new Thickness(20, 12, 20, 12), Spacing = 8 };
@@ -99,7 +104,7 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
             });
         }
         shelf.Content = cards;
-        var content = new StackPanel { Padding = new Thickness(20), Spacing = 10 };
+        var content = new StackPanel { Padding = new Thickness(20), Spacing = 10, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         for (int i = 1; i <= 5; i++) content.Children.Add(PageMarker(i));
         content.Children.Add(new TextBlock { Text = "Albums · test over this shelf", FontSize = 20 });
         content.Children.Add(shelf);
@@ -119,10 +124,13 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
             if (chain.SelectedItem is ScrollingChainMode mode) shelf.VerticalScrollChainMode = mode;
         }
         var immediate = new ScrollingScrollOptions(ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Ignore);
+        int wheelEvents = 0;
         void SetWheelRouting()
         {
             page.IgnoredInputKinds = shelf.IgnoredInputKinds = routeWheel.IsChecked == true
                 ? ScrollingInputKinds.MouseWheel : ScrollingInputKinds.None;
+            wheelEvents = 0;
+            wheelReadout.Text = "Wheel events: 0";
         }
         bool IsInside(DependencyObject? source, DependencyObject target)
         {
@@ -130,10 +138,10 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
                 if (ReferenceEquals(element, target)) return true;
             return false;
         }
-        int wheelEvents = 0;
         layout.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, e) =>
         {
-            var properties = e.GetCurrentPoint(layout).Properties;
+            var point = e.GetCurrentPoint(layout);
+            var properties = point.Properties;
             var source = e.OriginalSource as DependencyObject;
             bool inShelf = IsInside(source, shelf);
             bool inPage = inShelf || IsInside(source, page);
@@ -158,7 +166,7 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
                 }
                 e.Handled = routed != "none" || handled;
             }
-            wheelReadout.Text = $"Wheel events: {++wheelEvents} · {area} · {(horizontal ? "horizontal" : "vertical")} {delta} · handled on arrival: {handled} · routed: {routed}";
+            wheelReadout.Text = $"Wheel {++wheelEvents} · {area} · {(horizontal ? "H" : "V")} {delta} · handled: {handled} · routed: {routed} · at {point.Position.X:F0},{point.Position.Y:F0} DIPs · scale {layout.XamlRoot.RasterizationScale:P0}";
         }), handledEventsToo: true);
         void CenterOffsets()
         {
@@ -186,14 +194,16 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
             timer.Tick += (_, _) =>
             {
                 timer.Stop();
-                if (page.ScrollableHeight <= 0 || shelf.ScrollableWidth <= 0 ||
+                var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window!);
+                bool perMonitorV2 = AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(hwnd), -4) != 0;
+                if (!perMonitorV2 || page.ScrollableHeight <= 0 || shelf.ScrollableWidth <= 0 ||
                     Math.Abs(page.VerticalOffset - 175) > 1 || Math.Abs(shelf.HorizontalOffset - 300) > 1)
                 {
-                    File.WriteAllText("scrollview-error.txt", $"Unexpected test geometry: {readout.Text}; extents X={shelf.ScrollableWidth}, Y={page.ScrollableHeight}");
+                    File.WriteAllText("scrollview-error.txt", $"Unexpected test geometry: {readout.Text}; extents X={shelf.ScrollableWidth}, Y={page.ScrollableHeight}; PerMonitorV2={perMonitorV2}");
                     window!.Close();
                     return;
                 }
-                File.WriteAllText("scrollview-smoke.txt", readout.Text);
+                File.WriteAllText("scrollview-smoke.txt", $"{readout.Text}; PerMonitorV2={perMonitorV2}");
                 window!.Close();
             };
             layout.Loaded += (_, _) => timer.Start();
