@@ -27,6 +27,7 @@ jobs:
           $app = Join-Path $PWD 'out/ScrollViewLab/ScrollViewLab.exe'
           $p = Start-Process $app -ArgumentList '--smoke' -WorkingDirectory $PWD -PassThru
           if (!$p.WaitForExit(35000)) { Stop-Process -Id $p.Id -Force; throw 'ScrollView lab did not finish' }
+          if (Test-Path scrollview-error.txt) { throw (Get-Content scrollview-error.txt -Raw) }
           if ($p.ExitCode -ne 0) { throw ('ScrollView lab exit: 0x{0:X8}' -f $p.ExitCode) }
           $report = Get-Content scrollview-smoke.txt -Raw
           Write-Host $report

@@ -32,10 +32,12 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        bool smoke = Environment.GetCommandLineArgs().Contains("--smoke");
+        if (smoke) UnhandledException += (_, e) => File.WriteAllText("scrollview-error.txt", e.Exception.ToString());
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         window = new Window { Title = "ScrollView Touchpad Lab · Wheel Diagnostics" };
         window.AppWindow.Resize(new Windows.Graphics.SizeInt32(1024, 760));
-        window.Content = BuildLab(Environment.GetCommandLineArgs().Contains("--smoke"));
+        window.Content = BuildLab(smoke);
         window.Activate();
     }
 
@@ -172,7 +174,7 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
         reset.Click += (_, _) => CenterOffsets();
         shelf.ViewChanged += (_, _) => UpdateOffsets();
         page.ViewChanged += (_, _) => UpdateOffsets();
-        layout.Loaded += (_, _) => { CenterOffsets(); UpdateOffsets(); };
+        layout.Loaded += (_, _) => layout.DispatcherQueue.TryEnqueue(() => { CenterOffsets(); UpdateOffsets(); });
         if (smoke)
         {
             var timer = layout.DispatcherQueue.CreateTimer();
@@ -182,7 +184,11 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
                 timer.Stop();
                 if (page.ScrollableHeight <= 0 || shelf.ScrollableWidth <= 0 ||
                     Math.Abs(page.VerticalOffset - 175) > 1 || Math.Abs(shelf.HorizontalOffset - 300) > 1)
-                    throw new InvalidOperationException($"Unexpected test geometry: {readout.Text}");
+                {
+                    File.WriteAllText("scrollview-error.txt", $"Unexpected test geometry: {readout.Text}; extents X={shelf.ScrollableWidth}, Y={page.ScrollableHeight}");
+                    window!.Close();
+                    return;
+                }
                 File.WriteAllText("scrollview-smoke.txt", readout.Text);
                 window!.Close();
             };
