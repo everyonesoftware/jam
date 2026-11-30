@@ -40,7 +40,7 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
         bool smoke = Environment.GetCommandLineArgs().Contains("--smoke");
         if (smoke) UnhandledException += (_, e) => File.WriteAllText("scrollview-error.txt", e.Exception.ToString());
         Resources.MergedDictionaries.Add(new XamlControlsResources());
-        window = new Window { Title = "ScrollView Touchpad Lab · Wheel Diagnostics" };
+        window = new Window { Title = "ScrollView Touchpad Lab · Hybrid Wheel" };
         window.AppWindow.Resize(new Windows.Graphics.SizeInt32(1024, 760));
         window.Content = BuildLab(smoke);
         window.Activate();
@@ -66,7 +66,7 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
         var reset = new Button { Content = "Center offsets", VerticalAlignment = VerticalAlignment.Bottom };
         var readout = new TextBlock { FontFamily = new FontFamily("Consolas") };
         var wheelReadout = new TextBlock { Text = "Wheel events: 0", FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap };
-        var routeWheel = new CheckBox { Content = "Route wheel explicitly (plain → page, Shift or tilt over shelf → shelf)" };
+        var routeWheel = new CheckBox { Content = "Shift+wheel over cards scrolls the shelf", IsChecked = true };
         controls.Children.Add(rails);
         controls.Children.Add(chain);
         controls.Children.Add(reset);
@@ -89,7 +89,7 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
             VerticalScrollMode = ScrollingScrollMode.Disabled,
             HorizontalScrollBarVisibility = ScrollingScrollBarVisibility.Auto
         };
-        var cards = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var cards = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         for (int i = 1; i <= 40; i++)
         {
             cards.Children.Add(new Border
@@ -124,14 +124,26 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
             if (chain.SelectedItem is ScrollingChainMode mode) shelf.VerticalScrollChainMode = mode;
         }
         var immediate = new ScrollingScrollOptions(ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Ignore);
+        var animated = new ScrollingScrollOptions(ScrollingAnimationMode.Auto, ScrollingSnapPointsMode.Ignore);
         int wheelEvents = 0;
-        void SetWheelRouting()
+        int shiftedEvents = 0;
+        void ResetWheelReadout()
         {
-            page.IgnoredInputKinds = shelf.IgnoredInputKinds = routeWheel.IsChecked == true
-                ? ScrollingInputKinds.MouseWheel : ScrollingInputKinds.None;
-            wheelEvents = 0;
+            wheelEvents = shiftedEvents = 0;
             wheelReadout.Text = "Wheel events: 0";
         }
+        // Register below both ScrollViews so the shortcut can be handled on the way up.
+        cards.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (routeWheel.IsChecked != true ||
+                (e.KeyModifiers & Windows.System.VirtualKeyModifiers.Shift) == 0) return;
+            var point = e.GetCurrentPoint(cards);
+            if (point.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse ||
+                point.Properties.IsHorizontalMouseWheel || point.Properties.MouseWheelDelta == 0) return;
+            e.Handled = true;
+            shiftedEvents++;
+            shelf.ScrollBy(-point.Properties.MouseWheelDelta / 120.0 * 48, 0, animated);
+        }), handledEventsToo: true);
         bool IsInside(DependencyObject? source, DependencyObject target)
         {
             for (var element = source; element is not null; element = VisualTreeHelper.GetParent(element))
@@ -146,27 +158,9 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
             bool inShelf = IsInside(source, shelf);
             bool inPage = inShelf || IsInside(source, page);
             bool horizontal = properties.IsHorizontalMouseWheel;
-            bool shift = (e.KeyModifiers & Windows.System.VirtualKeyModifiers.Shift) != 0;
             int delta = properties.MouseWheelDelta;
-            bool handled = e.Handled;
             string area = inShelf ? "shelf" : inPage ? "page" : "header";
-            string routed = "none";
-            if (routeWheel.IsChecked == true && inPage && delta != 0)
-            {
-                double amount = delta / 120.0 * 48;
-                if (inShelf && (horizontal || shift))
-                {
-                    shelf.ScrollBy(horizontal ? amount : -amount, 0, immediate);
-                    routed = "shelf";
-                }
-                else if (!horizontal && !shift)
-                {
-                    page.ScrollBy(0, -amount, immediate);
-                    routed = "page";
-                }
-                e.Handled = routed != "none" || handled;
-            }
-            wheelReadout.Text = $"Wheel {++wheelEvents} · {area} · {(horizontal ? "H" : "V")} {delta} · handled: {handled} · routed: {routed} · at {point.Position.X:F0},{point.Position.Y:F0} DIPs · scale {layout.XamlRoot.RasterizationScale:P0}";
+            wheelReadout.Text = $"Wheel {++wheelEvents} · shifted to shelf: {shiftedEvents} · {area} · {(horizontal ? "H" : "V")} {delta} · handled: {e.Handled} · scale {layout.XamlRoot.RasterizationScale:P0}";
         }), handledEventsToo: true);
         void CenterOffsets()
         {
@@ -177,8 +171,8 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
         rails.Checked += (_, _) => ApplySettings();
         rails.Unchecked += (_, _) => ApplySettings();
         chain.SelectionChanged += (_, _) => ApplySettings();
-        routeWheel.Checked += (_, _) => SetWheelRouting();
-        routeWheel.Unchecked += (_, _) => SetWheelRouting();
+        routeWheel.Checked += (_, _) => ResetWheelReadout();
+        routeWheel.Unchecked += (_, _) => ResetWheelReadout();
         reset.Click += (_, _) => CenterOffsets();
         shelf.ViewChanged += (_, _) => UpdateOffsets();
         page.ViewChanged += (_, _) => UpdateOffsets();
