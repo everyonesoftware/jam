@@ -27,6 +27,7 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
 {
     private readonly Microsoft.UI.Xaml.XamlTypeInfo.XamlControlsXamlMetaDataProvider metadata = new();
     private Window? window;
+    private NativeWheelProbe? wheelProbe;
     [DllImport("user32.dll")]
     private static extern nint GetWindowDpiAwarenessContext(nint hwnd);
     [DllImport("user32.dll")]
@@ -40,9 +41,10 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
         bool smoke = Environment.GetCommandLineArgs().Contains("--smoke");
         if (smoke) UnhandledException += (_, e) => File.WriteAllText("scrollview-error.txt", e.Exception.ToString());
         Resources.MergedDictionaries.Add(new XamlControlsResources());
-        window = new Window { Title = "ScrollView Touchpad Lab · Hybrid Wheel" };
+        window = new Window { Title = "ScrollView Touchpad Lab · Native Wheel" };
         window.AppWindow.Resize(new Windows.Graphics.SizeInt32(1024, 760));
         window.Content = BuildLab(smoke);
+        window.Closed += (_, _) => wheelProbe?.Dispose();
         window.Activate();
     }
 
@@ -66,7 +68,8 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
         var reset = new Button { Content = "Center offsets", VerticalAlignment = VerticalAlignment.Bottom };
         var readout = new TextBlock { FontFamily = new FontFamily("Consolas") };
         var wheelReadout = new TextBlock { Text = "Wheel events: 0", FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap };
-        var routeWheel = new CheckBox { Content = "Shift+wheel over cards scrolls the shelf", IsChecked = true };
+        var nativeReadout = new TextBlock { Text = "Native wheel: 0", FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap };
+        var routeWheel = new CheckBox { Content = "Intercept native Shift+wheel over cards" };
         controls.Children.Add(rails);
         controls.Children.Add(chain);
         controls.Children.Add(reset);
@@ -74,6 +77,7 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
         header.Children.Add(readout);
         header.Children.Add(routeWheel);
         header.Children.Add(wheelReadout);
+        header.Children.Add(nativeReadout);
         layout.Children.Add(header);
 
         var page = new ScrollView
@@ -126,29 +130,44 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
         var immediate = new ScrollingScrollOptions(ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Ignore);
         var animated = new ScrollingScrollOptions(ScrollingAnimationMode.Auto, ScrollingSnapPointsMode.Ignore);
         int wheelEvents = 0;
-        int shiftedEvents = 0;
-        void ResetWheelReadout()
-        {
-            wheelEvents = shiftedEvents = 0;
-            wheelReadout.Text = "Wheel events: 0";
-        }
-        // Register below both ScrollViews so the shortcut can be handled on the way up.
-        cards.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, e) =>
-        {
-            if (routeWheel.IsChecked != true ||
-                (e.KeyModifiers & Windows.System.VirtualKeyModifiers.Shift) == 0) return;
-            var point = e.GetCurrentPoint(cards);
-            if (point.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse ||
-                point.Properties.IsHorizontalMouseWheel || point.Properties.MouseWheelDelta == 0) return;
-            e.Handled = true;
-            shiftedEvents++;
-            shelf.ScrollBy(-point.Properties.MouseWheelDelta / 120.0 * 48, 0, animated);
-        }), handledEventsToo: true);
+        int nativeEvents = 0, shiftedEvents = 0;
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window!);
         bool IsInside(DependencyObject? source, DependencyObject target)
         {
             for (var element = source; element is not null; element = VisualTreeHelper.GetParent(element))
                 if (ReferenceEquals(element, target)) return true;
             return false;
+        }
+        try
+        {
+            wheelProbe = new NativeWheelProbe(hwnd, wheel =>
+            {
+                if (layout.XamlRoot is not { } root) return false;
+                var pixel = new NativeWheelProbe.Point { X = wheel.X, Y = wheel.Y };
+                if (NativeWheelProbe.ScreenToClient(hwnd, ref pixel) == 0) return false;
+                var pos = new Windows.Foundation.Point(pixel.X / root.RasterizationScale, pixel.Y / root.RasterizationScale);
+                var hit = VisualTreeHelper.FindElementsInHostCoordinates(pos, layout).FirstOrDefault();
+                bool overCards = IsInside(hit, cards);
+                bool consume = routeWheel.IsChecked == true && overCards && wheel.Shift &&
+                    !wheel.Ctrl && !wheel.Alt && !wheel.Horizontal && wheel.Delta != 0;
+                int count = ++nativeEvents;
+                bool queued = layout.DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (consume)
+                    {
+                        shiftedEvents++;
+                        shelf.ScrollBy(-wheel.Delta / 120.0 * 48, 0, smoke ? immediate : animated);
+                    }
+                    nativeReadout.Text = $"Native {count} · intercepted {shiftedEvents} · {(wheel.Child ? "child" : "window")} · {(overCards ? "cards" : "elsewhere")} · {(wheel.Horizontal ? "H" : "V")} {wheel.Delta} · Shift={wheel.Shift} Ctrl={wheel.Ctrl}";
+                });
+                return consume && queued;
+            });
+        }
+        catch (System.ComponentModel.Win32Exception error)
+        {
+            if (smoke) throw;
+            nativeReadout.Text = $"Native wheel probe unavailable (Windows error {error.NativeErrorCode})";
+            routeWheel.IsEnabled = false;
         }
         layout.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, e) =>
         {
@@ -160,7 +179,7 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
             bool horizontal = properties.IsHorizontalMouseWheel;
             int delta = properties.MouseWheelDelta;
             string area = inShelf ? "shelf" : inPage ? "page" : "header";
-            wheelReadout.Text = $"Wheel {++wheelEvents} · shifted to shelf: {shiftedEvents} · {area} · {(horizontal ? "H" : "V")} {delta} · handled: {e.Handled} · scale {layout.XamlRoot.RasterizationScale:P0}";
+            wheelReadout.Text = $"XAML wheel {++wheelEvents} · {area} · {(horizontal ? "H" : "V")} {delta} · handled: {e.Handled} · scale {layout.XamlRoot.RasterizationScale:P0}";
         }), handledEventsToo: true);
         void CenterOffsets()
         {
@@ -171,8 +190,7 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
         rails.Checked += (_, _) => ApplySettings();
         rails.Unchecked += (_, _) => ApplySettings();
         chain.SelectionChanged += (_, _) => ApplySettings();
-        routeWheel.Checked += (_, _) => ResetWheelReadout();
-        routeWheel.Unchecked += (_, _) => ResetWheelReadout();
+
         reset.Click += (_, _) => CenterOffsets();
         shelf.ViewChanged += (_, _) => UpdateOffsets();
         page.ViewChanged += (_, _) => UpdateOffsets();
@@ -184,20 +202,33 @@ public sealed partial class LabApp : Application, IXamlMetadataProvider
         if (smoke)
         {
             var timer = layout.DispatcherQueue.CreateTimer();
-            timer.Interval = TimeSpan.FromSeconds(3);
+            timer.Interval = TimeSpan.FromSeconds(2);
+            bool posted = false;
             timer.Tick += (_, _) =>
             {
-                timer.Stop();
-                var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window!);
                 bool perMonitorV2 = AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(hwnd), -4) != 0;
-                if (!perMonitorV2 || page.ScrollableHeight <= 0 || shelf.ScrollableWidth <= 0 ||
-                    Math.Abs(page.VerticalOffset - 175) > 1 || Math.Abs(shelf.HorizontalOffset - 300) > 1)
+                if (!posted && Math.Abs(shelf.HorizontalOffset - 300) <= 1 && Math.Abs(page.VerticalOffset - 175) <= 1)
                 {
-                    File.WriteAllText("scrollview-error.txt", $"Unexpected test geometry: {readout.Text}; extents X={shelf.ScrollableWidth}, Y={page.ScrollableHeight}; PerMonitorV2={perMonitorV2}");
+                    var position = shelf.TransformToVisual(layout).TransformPoint(new Windows.Foundation.Point(40, 40));
+                    double scale = layout.XamlRoot.RasterizationScale;
+                    var pixel = new NativeWheelProbe.Point { X = (int)(position.X * scale), Y = (int)(position.Y * scale) };
+                    if (NativeWheelProbe.ClientToScreen(hwnd, ref pixel) == 0) throw new InvalidOperationException("Could not locate smoke point.");
+                    routeWheel.IsChecked = true;
+                    nuint keys = (unchecked((nuint)(ushort)-120) << 16) | 4;
+                    nint screen = unchecked((nint)((uint)(ushort)pixel.X | ((uint)(ushort)pixel.Y << 16)));
+                    posted = NativeWheelProbe.PostMessageW(hwnd, NativeWheelProbe.VerticalWheel, keys, screen) != 0;
+                    if (!posted) throw new InvalidOperationException("Could not post native smoke input.");
+                    return;
+                }
+                timer.Stop();
+                if (!perMonitorV2 || page.ScrollableHeight <= 0 || shelf.ScrollableWidth <= 0 ||
+                    Math.Abs(page.VerticalOffset - 175) > 1 || Math.Abs(shelf.HorizontalOffset - 348) > 1 || !posted || shiftedEvents != 1)
+                {
+                    File.WriteAllText("scrollview-error.txt", $"Native wheel smoke failed: {readout.Text}; {nativeReadout.Text}; PerMonitorV2={perMonitorV2}; posted={posted}");
                     window!.Close();
                     return;
                 }
-                File.WriteAllText("scrollview-smoke.txt", $"{readout.Text}; PerMonitorV2={perMonitorV2}");
+                File.WriteAllText("scrollview-smoke.txt", $"{readout.Text}; {nativeReadout.Text}; PerMonitorV2={perMonitorV2}");
                 window!.Close();
             };
             layout.Loaded += (_, _) => timer.Start();
