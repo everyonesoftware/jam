@@ -7,7 +7,7 @@ const main = readFileSync(new URL('MainWindow.cs', app), 'utf8').replaceAll('\r\
 const toolbar = () => readFileSync(new URL('TaskbarPlayback.cs', app), 'utf8').replaceAll('\r\n', '\n');
 
 test('the taskbar preview invokes the same transport actions as the footer', () => {
-  assert.match(main, /TaskbarPlayback\.Attach\(\s*WinRT\.Interop\.WindowNative\.GetWindowHandle\(this\),\s*DispatcherQueue,\s*Previous,\s*TogglePlayback,\s*\(\) => Step\(1\)\)/);
+  assert.match(main, /var hwnd = WinRT\.Interop\.WindowNative\.GetWindowHandle\(this\);\s*taskbarPlayback = TaskbarPlayback\.Attach\(hwnd,\s*DispatcherQueue,\s*Previous,\s*TogglePlayback,\s*\(\) => Step\(1\)\)/);
   assert.match(main, /if \(closed \|\| queueIndex < 0\) return;/);
   assert.match(toolbar(), /WmCommand[\s\S]*?ThumbnailClicked[\s\S]*?dispatcher\.TryEnqueue/);
 });

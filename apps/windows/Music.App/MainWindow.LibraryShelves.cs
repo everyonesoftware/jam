@@ -6,7 +6,7 @@ namespace Music.App;
 public sealed partial class MainWindow
 {
     private readonly ShelfInputTrace? shelfTrace = ShelfInputTrace.FromCommandLine();
-    private readonly bool lockVerticalFirstPan = Environment.GetCommandLineArgs().Contains("--lock-shelf-axis", StringComparer.Ordinal);
+    private readonly ShelfTouchpadInput? shelfTouchpad;
 
     private static Grid CreateLibraryShelfHeader(HyperlinkButton heading, string title)
     {
@@ -20,7 +20,7 @@ public sealed partial class MainWindow
     {
         if (section.Children.OfType<Grid>().FirstOrDefault()?.Tag is HorizontalShelf arrows)
         {
-            arrows.Bind(view, () => C<ScrollViewer>("MainScroll"), lockVerticalFirstPan);
+            arrows.Bind(view, () => C<ScrollViewer>("MainScroll"), shelfTouchpad);
             shelfTrace?.Observe(view, () => C<ScrollViewer>("MainScroll"));
         }
     }

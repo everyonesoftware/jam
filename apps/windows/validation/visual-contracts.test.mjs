@@ -97,8 +97,9 @@ test('library collections use one horizontally scrolling row without the eight-c
 test('library shelves use the shared arrows and wheel routing without replacing the clickable heading', () => {
   assert.match(shelves, /new HorizontalShelf\(heading, Sage\)/);
   assert.match(shelves, /arrows\.SetTitle\(title\)/);
-  assert.match(shelves, /arrows\.Bind\(view, \(\) => C<ScrollViewer>\("MainScroll"\), lockVerticalFirstPan\)/);
-  assert.match(shelves, /lockVerticalFirstPan\s*=\s*Environment\.GetCommandLineArgs\(\)\.Contains\("--lock-shelf-axis", StringComparer\.Ordinal\)/);
+  assert.match(shelves, /arrows\.Bind\(view, \(\) => C<ScrollViewer>\("MainScroll"\), shelfTouchpad\)/);
+  assert.match(source, /if \(Environment\.GetCommandLineArgs\(\)\.Contains\("--lock-shelf-axis", StringComparer\.Ordinal\)\)\s*shelfTouchpad = ShelfTouchpadInput\.TryAttach\(hwnd, root\)/);
+  assert.match(source, /Closed \+= [^\n]*shelfTouchpad\?\.Dispose\(\)/);
   assert.match(method('NewSection'), /heading.Click \+= async \(_, _\) => await NavigateAsync\(target\)/);
   assert.doesNotMatch(shelves, /PointerWheelChanged/);
 });

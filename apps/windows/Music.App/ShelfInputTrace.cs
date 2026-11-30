@@ -68,14 +68,14 @@ internal sealed class ShelfInputTrace
         else truncated = true;
     }
 
-    public void Save()
+    public void Save(uint? nativeTouchpadBatches = null)
     {
         try
         {
             var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EveryoneSoftware", "Music");
             Directory.CreateDirectory(directory);
             File.WriteAllLines(Path.Combine(directory, "Music-scroll-trace.txt"),
-                new[] { $"Music shelf input trace v1; app={typeof(ShelfInputTrace).Assembly.GetName().Version}; truncated={truncated}" }.Concat(entries));
+                new[] { $"Music shelf input trace v1; app={typeof(ShelfInputTrace).Assembly.GetName().Version}; truncated={truncated}; nativeTouchpadBatches={nativeTouchpadBatches?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unattached"}" }.Concat(entries));
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

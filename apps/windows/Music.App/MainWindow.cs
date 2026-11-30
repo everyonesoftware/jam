@@ -1,4 +1,5 @@
 using System.Reflection;
+using EveryoneSoftware.WindowsCommon;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -149,12 +150,14 @@ public sealed partial class MainWindow : Window
         timer.Interval = TimeSpan.FromSeconds(1);
         timer.Tick += (_, _) => Tick();
         root.Loaded += async (_, _) => { if (!initialized) { initialized = true; await InitializeAsync(); } };
-        Closed += (_, _) => { shelfTrace?.Save(); Shutdown(); };
+        Closed += (_, _) => { shelfTrace?.Save(shelfTouchpad?.AcceptedBatches); shelfTouchpad?.Dispose(); Shutdown(); };
 
         SetNavigation();
         RenderQueue();
-        taskbarPlayback = TaskbarPlayback.Attach(
-            WinRT.Interop.WindowNative.GetWindowHandle(this), DispatcherQueue, Previous, TogglePlayback, () => Step(1));
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        taskbarPlayback = TaskbarPlayback.Attach(hwnd, DispatcherQueue, Previous, TogglePlayback, () => Step(1));
+        if (Environment.GetCommandLineArgs().Contains("--lock-shelf-axis", StringComparer.Ordinal))
+            shelfTouchpad = ShelfTouchpadInput.TryAttach(hwnd, root);
         UpdateTransport();
     }
 
