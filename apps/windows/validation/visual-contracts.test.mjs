@@ -23,6 +23,19 @@ import { readFileSync, existsSync } from 'node:fs';
 const app = new URL('../Music.App/', import.meta.url);
 const source = readFileSync(new URL('MainWindow.cs', app), 'utf8').replaceAll('\r\n', '\n');
 const shelfFile = new URL('MainWindow.LibraryShelves.cs', app);
+test('optional shelf tracing observes wheel and native viewport movement without routing input', () => {
+  const shelves = readFileSync(shelfFile, 'utf8');
+  assert.match(shelves, /arrows\.Bind\(view,[^\n]+\);\s*shelfTrace\?\.Observe\(view,/);
+  const trace = readFileSync(new URL('ShelfInputTrace.cs', app), 'utf8');
+  assert.match(trace, /Contains\("--trace-shelf-input", StringComparer\.Ordinal\)/);
+  assert.match(trace, /PointerWheelChangedEvent, wheel, handledEventsToo: true/);
+  for (const name of ['DirectManipulationStarted', 'DirectManipulationCompleted', 'ViewChanged']) {
+    assert.match(trace, new RegExp(`${name} \\+=`));
+    assert.match(trace, new RegExp(`${name} -=`));
+  }
+  assert.match(trace, /entries\.Count < MaxEntries/);
+  assert.doesNotMatch(trace, /\.Handled\s*=(?!=)|\.ChangeView\(|OriginalSource/);
+});
 const shelves = existsSync(shelfFile) ? readFileSync(shelfFile, 'utf8').replaceAll('\r\n', '\n') : '';
 const shell = readFileSync(new URL('Shell.xaml', app), 'utf8');
 function method(name) {

@@ -149,7 +149,7 @@ public sealed partial class MainWindow : Window
         timer.Interval = TimeSpan.FromSeconds(1);
         timer.Tick += (_, _) => Tick();
         root.Loaded += async (_, _) => { if (!initialized) { initialized = true; await InitializeAsync(); } };
-        Closed += (_, _) => Shutdown();
+        Closed += (_, _) => { shelfTrace?.Save(); Shutdown(); };
 
         SetNavigation();
         RenderQueue();
