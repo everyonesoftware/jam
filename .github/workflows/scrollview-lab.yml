@@ -1,0 +1,38 @@
+name: ScrollView lab
+on:
+  push:
+    branches: [validation/scrollview-touchpad]
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: 10.0.404
+      - name: Publish standalone x64 test app
+        shell: pwsh
+        run: |
+          dotnet publish spikes/001-scrollview-touchpad/ScrollViewLab.csproj -c Release -o out/ScrollViewLab
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($file in 'ScrollViewLab.exe', 'Microsoft.UI.Xaml.dll', 'resources.pri', 'coreclr.dll') {
+            if (!(Test-Path "out/ScrollViewLab/$file")) { throw "Missing $file" }
+          }
+      - name: Launch and verify both live scroll offsets
+        shell: pwsh
+        run: |
+          $app = Join-Path $PWD 'out/ScrollViewLab/ScrollViewLab.exe'
+          $p = Start-Process $app -ArgumentList '--smoke' -WorkingDirectory $PWD -PassThru
+          if (!$p.WaitForExit(35000)) { Stop-Process -Id $p.Id -Force; throw 'ScrollView lab did not finish' }
+          if ($p.ExitCode -ne 0) { throw ('ScrollView lab exit: 0x{0:X8}' -f $p.ExitCode) }
+          $report = Get-Content scrollview-smoke.txt -Raw
+          Write-Host $report
+          if ($report -notmatch 'Shelf X:.*Page Y:') { throw 'Missing native geometry evidence' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ScrollViewLab-win-x64
+          path: out/ScrollViewLab/
+          if-no-files-found: error
