@@ -96,7 +96,9 @@ public sealed partial class MainWindow
         {
             var container = new ItemContainer();
             var card = createCard((Card)args.Data);
-            container.Child = card;
+            var host = new Grid();
+            host.Children.Add(card);
+            container.Child = host;
             container.ContextFlyout = card.ContextFlyout;
             AutomationProperties.SetName(container, AutomationProperties.GetName(card));
             return container;
@@ -108,7 +110,9 @@ public sealed partial class MainWindow
             container.ContextFlyout?.Hide();
             container.ContextFlyout = null;
             AutomationProperties.SetName(container, "");
-            container.Child = null;
+            // WinUI rejects a null ItemContainer.Child. Release the card from
+            // its host instead, keeping the container's child non-null.
+            if (container.Child is Grid host) host.Children.Clear();
             // Without a recycle pool, the factory is responsible for removing
             // the old container from the repeater's children.
             if ((args.Parent ?? VisualTreeHelper.GetParent(container)) is Panel parent)

@@ -235,14 +235,29 @@ public sealed partial class MainWindow
             root.UpdateLayout();
             var libraryPanel = C<StackPanel>("LibraryPanel");
             var shelves = NativeTree(libraryPanel).OfType<ItemsView>().ToArray();
+            // Accept either card shape in setup so the pre-fix build reaches recycling.
+            static FrameworkElement? ShelfCard(ItemContainer item) =>
+                item.Child is Grid { Children: [FrameworkElement child] } ? child : item.Child as FrameworkElement;
             NativeRequire(checks, "populatedLibraryTree", LibraryScroll.Visibility == Visibility.Visible &&
                 C<ScrollViewer>("MainScroll").Visibility == Visibility.Collapsed && shelves.Length == 3);
             await NativeAcceptance.WaitAsync(() => shelves.All(view => view.ItemsSource is IReadOnlyList<Card> { Count: > 0 } &&
                 view.ScrollView is { ViewportWidth: > 0, HorizontalScrollBarVisibility: ScrollingScrollBarVisibility.Hidden } &&
                 NativeTree(view).OfType<ItemContainer>().Any(item =>
-                    item.Child is FrameworkElement { ActualWidth: > 0 } card && card.ContextFlyout is not null &&
+                    ShelfCard(item) is { ActualWidth: > 0, ContextFlyout: not null } card &&
                     ReferenceEquals(item.ContextFlyout, card.ContextFlyout) && !string.IsNullOrEmpty(AutomationProperties.GetName(item)))));
             NativeRequire(checks, "realizedLibraryTree", NativeHasRealizedFixtureText(libraryPanel));
+            for (int i = 0; i < shelves.Length; i++)
+            {
+                var shelf = shelves[i];
+                var item = NativeTree(shelf).OfType<ItemContainer>()
+                    .First(item => ShelfCard(item) is { ActualWidth: > 0, ContextFlyout: not null });
+                var host = item.Child;
+                shelf.ItemsSource = null; // Force the native repeater to recycle a realized card.
+                await NativeAcceptance.WaitAsync(() => VisualTreeHelper.GetParent(item) is null);
+                NativeRequire(checks, "libraryCardRecycled-" + i,
+                    ReferenceEquals(item.Child, host) && host is Grid { Children.Count: 0 } &&
+                    item.ContextFlyout is null && string.IsNullOrEmpty(AutomationProperties.GetName(item)));
+            }
             foreach (var entry in new[] { ("AlbumsNav", "albums", "list"), ("PlaylistsNav", "playlists", "list"), ("ArtistsNav", "artists", "grid"), ("SongsNav", "songs", "grid") })
             {
                 NativeInvoke(entry.Item1);

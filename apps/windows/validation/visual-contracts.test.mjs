@@ -78,11 +78,19 @@ test('library collections use one horizontally scrolling row without the eight-c
   assert.match(shelves, /GetElement\(ElementFactoryGetArgs args\)[\s\S]*?createCard\(\(Card\)args.Data\)/);
   assert.match(shelves, /container.ContextFlyout = card.ContextFlyout/);
   assert.match(shelves, /AutomationProperties.SetName\(container, AutomationProperties.GetName\(card\)\)/);
-  assert.match(shelves, /container.ContextFlyout\?\.Hide\(\);\s*container.ContextFlyout = null;[\s\S]*?container.Child = null;/);
-  assert.match(shelves, /RecycleElement\(ElementFactoryRecycleArgs args\)[\s\S]*?container.Child = null;[\s\S]*?parent.Children.Remove\(container\)/);
   assert.match(shelves, /scroller.HorizontalScrollBarVisibility = ScrollingScrollBarVisibility.Hidden/);
   assert.match(shelves, /view.ItemInvoked \+= [\s\S]*?OpenCollectionAsync\(item.Value\)/);
   assert.doesNotMatch(shelves, /cards.Take\(|new ListView\(|new GridView\(|foreach \(var card in cards\)/);
+});
+
+test('library shelf recycling releases the card without clearing the WinUI ItemContainer.Child property', () => {
+  const recycle = shelves.split('public void RecycleElement(ElementFactoryRecycleArgs args)')[1]
+    .split('private void BindLibraryCover')[0];
+  assert.doesNotMatch(recycle, /container\.Child\s*=/);
+  assert.match(recycle, /container.ContextFlyout\?\.Hide\(\);\s*container.ContextFlyout = null;/);
+  assert.match(recycle, /AutomationProperties.SetName\(container, ""\)/);
+  assert.match(recycle, /host.Children.Clear\(\)/);
+  assert.match(recycle, /parent.Children.Remove\(container\)/);
 });
 
 test('Library has its own vertical ScrollView and keeps other routes on their original scrollers', () => {
