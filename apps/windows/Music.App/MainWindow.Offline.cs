@@ -338,11 +338,15 @@ public sealed partial class MainWindow
     {
         if (closed || offlineSettings.Offline || client is null || reconnecting) return;
         var target = client; var owner = connectionLease; reconnecting = true;
+        bool startupOwnsCatalog = startupLibraryPending;
         try
         {
             await target.PingAsync(owner.Token);
             if (closed || offlineSettings.Offline || client != target || !connectionGate.IsCurrent(owner)) return;
             if (playbackInterrupted && playIntended && queueIndex >= 0) SelectTrack(queueIndex, true, interruptedPosition);
+            // Startup already owns initial catalog publication. A network event
+            // during startup can resume playback but must not restart browsing.
+            if (startupOwnsCatalog) return;
             long catalogRevision = playlistCatalogRevision;
             var data = await ReadLibraryAsync(target, owner.Token);
             if (closed || offlineSettings.Offline || client != target || !connectionGate.IsCurrent(owner)) return;

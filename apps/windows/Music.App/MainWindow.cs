@@ -42,6 +42,8 @@ public sealed partial class MainWindow : Window
     private string page = "library", mode = "grid", query = "";
     private int queueIndex = -1, songOffset, tickCount;
     private bool moreSongs, closed, updatingSeek, seekDragging, initialized, browsePending;
+    private bool startupLibraryPending;
+    private Button? browseRetry;
     private bool accountChangePending;
     private long browseResultsVersion;
     private long playbackVersion;
@@ -163,12 +165,13 @@ public sealed partial class MainWindow : Window
     private async Task InitializeAsync()
     {
 #if MUSIC_NATIVE_ACCEPTANCE
-        if (NativeAcceptance.IsRequested) return;
+        if (NativeAcceptance.IsRequested) { UpdateBrowsePresentation(); return; }
 #endif
         // Cover cache initialization too; browsing must not cancel useful catalog work.
         var trace = LibraryArtworkTrace.Current;
         int startup = trace?.Begin(ArtworkTraceEvent.StartupStarted) ?? 0;
         long startupRevision = navigationRevision;
+        long startupBrowseVersion = browseResultsVersion;
         var lease = connectGate.Begin();
         NavidromeClient? candidate = null;
         try
@@ -182,13 +185,19 @@ public sealed partial class MainWindow : Window
             C<TextBlock>("ConnectionStatus").Text = "Connecting to saved server…";
             candidate = new NavidromeClient(profile, profiles.ReadPassword(profile));
             ActivateConnection(profile, candidate, [], []); candidate = null;
+            if (!offlineSettings.Offline)
+            {
+                startupLibraryPending = true;
+                // Show Library without fetching browse results before the catalog is ready.
+                await NavigateAsync("library", remember: false, startupRevision: startupRevision, loadBrowse: false);
+            }
             await cacheInitialization;
             trace?.Record(ArtworkTraceEvent.CacheReady, startup);
             if (closed || !connectGate.IsCurrent(lease)) return;
             RestorePlayback();
-            await NavigateAsync("offline", remember: false, startupRevision: startupRevision);
             if (offlineSettings.Offline)
             {
+                await NavigateAsync("offline", remember: false, startupRevision: startupRevision);
                 return;
             }
             var startupClient = client!;
@@ -202,11 +211,16 @@ public sealed partial class MainWindow : Window
             albums = data.Albums;
             playlists = MergePlaylistCatalog(data.Playlists, catalogRevision);
             InvalidateCollectionMembership();
-            // A user-owned browse route still needs the newly published catalog.
-            // Pending searches render it on completion; Songs pagination is untouched.
-            if (navigationRevision != startupRevision && !browsePending && !offlineSettings.Offline && !playlistDeletionActive &&
-                page is "library" or "albums" or "playlists") RenderBrowse();
-            await NavigateAsync("library", remember: false, startupRevision: startupRevision);
+            startupLibraryPending = false;
+            UpdateBrowsePresentation();
+            // Publish into the current view without navigating over a search or
+            // resetting the history. A pending search will render the new catalog itself.
+            if (!browsePending && !offlineSettings.Offline && !playlistDeletionActive && page is "library" or "albums" or "playlists")
+            {
+                // The initial Library view did not start a browse request.
+                if (page == "library" && browseResultsVersion == startupBrowseVersion) await LoadBrowseAsync();
+                else RenderBrowse();
+            }
         }
         catch (OperationCanceledException) { }
         catch
@@ -216,7 +230,9 @@ public sealed partial class MainWindow : Window
             {
                 if (client is not null && connection is not null)
                 {
-                    await NavigateAsync("offline", remember: false, startupRevision: startupRevision);
+                    // A search on the initial Library page owns that view even without sidebar navigation.
+                    if (browseResultsVersion == startupBrowseVersion)
+                        await NavigateAsync("offline", remember: false, startupRevision: startupRevision);
                     ShowError("Server unavailable. Cached and Saved songs are available offline; incomplete songs need a connection.");
                 }
                 else ShowError("Could not open the saved connection or local session store. Check Windows credentials.");
@@ -225,6 +241,8 @@ public sealed partial class MainWindow : Window
         finally
         {
             candidate?.Dispose();
+            startupLibraryPending = false;
+            if (!closed) UpdateBrowsePresentation();
             trace?.Record(ArtworkTraceEvent.StartupFinished, startup);
         }
     }
@@ -341,6 +359,7 @@ public sealed partial class MainWindow : Window
     private void ActivateConnection(ConnectionProfile profile, NavidromeClient target, IReadOnlyList<Album> newAlbums, IReadOnlyList<Playlist> newPlaylists)
     {
         navigationHistory.Clear(); detailCollection = null;
+        browseRetry = null;
         page = "library"; query = ""; mode = ReadMode("library");
         browseGate.Cancel(); testGate.Cancel(); artworkGate.Cancel(); playingArtGate.Cancel();
         connectionLease = connectionGate.Begin();
@@ -378,7 +397,7 @@ public sealed partial class MainWindow : Window
         finally { if (testGate.IsCurrent(lease) && !closed) C<Button>("TestConnectionButton").IsEnabled = true; }
     }
 
-    private async Task NavigateAsync(string target, bool remember = true, NavigationView? restore = null, long? startupRevision = null)
+    private async Task NavigateAsync(string target, bool remember = true, NavigationView? restore = null, long? startupRevision = null, bool loadBrowse = true)
     {
         // Automatic startup routes share one revision; user navigation (including Back
         // and repeated sidebar clicks) invalidates them without touching connectGate.
@@ -390,6 +409,7 @@ public sealed partial class MainWindow : Window
         var destination = restore ?? new NavigationView(target, "", ReadMode(target));
         if (remember && !navigationHistory.Record(CaptureNavigation(), destination)) return;
         browseGate.Cancel(); artworkGate.Cancel();
+        browseRetry = null;
         ClearDetail();
         detailCollection = null;
         page = target; query = destination.Query;
@@ -400,7 +420,7 @@ public sealed partial class MainWindow : Window
         C<TextBox>("SearchBox").Visibility = target == "settings" ? Visibility.Collapsed : Visibility.Visible;
         C<Button>("LayoutButton").Visibility = target is "library" or "settings" ? Visibility.Collapsed : Visibility.Visible;
         C<Grid>("SettingsLayout").Visibility = target == "settings" ? Visibility.Visible : Visibility.Collapsed;
-        C<StackPanel>("WelcomePanel").Visibility = target != "settings" && client is null ? Visibility.Visible : Visibility.Collapsed;
+        UpdateBrowsePresentation();
         C<StackPanel>("BrowsePanel").Visibility = target != "settings" && client is not null ? Visibility.Visible : Visibility.Collapsed;
         C<ProgressBar>("BusyBar").Visibility = Visibility.Collapsed;
         C<TextBox>("SearchBox").PlaceholderText = target == "library" ? "Search your library" : "Search " + target;
@@ -409,7 +429,17 @@ public sealed partial class MainWindow : Window
         mode = destination.Mode;
         C<SymbolIcon>("LayoutIcon").Symbol = mode == "grid" ? Symbol.ViewAll : Symbol.List;
         SetNavigation();
-        if (target != "settings" && client is not null) await LoadBrowseAsync();
+        if (loadBrowse && target != "settings" && client is not null) await LoadBrowseAsync();
+    }
+
+    private void UpdateBrowsePresentation()
+    {
+        var status = C<TextBlock>("StartupLibraryStatus");
+        bool connecting = startupLibraryPending && UseLibraryViewport;
+        if (connecting) status.Text = "Connecting to your library…";
+        status.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
+        C<StackPanel>("WelcomePanel").Visibility = page is not ("settings" or "detail") && client is null
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void SetNavigation()
@@ -449,7 +479,8 @@ public sealed partial class MainWindow : Window
         browsePending = true;
         browseResultsVersion++;
         moreSongs = false;
-        var panel = ClearBrowseContent();
+        browseRetry = null;
+        ClearBrowseContent();
         var lease = browseGate.Begin();
         var target = client;
         string requestedPage = page, requestedQuery = query;
@@ -483,11 +514,12 @@ public sealed partial class MainWindow : Window
             trace?.Record(ArtworkTraceEvent.BrowseFailed, browse);
             if (browseGate.IsCurrent(lease) && target == client && !closed)
             {
-                songs.Clear(); moreSongs = false; RenderBrowse();
+                songs.Clear(); moreSongs = false;
                 ShowError("Could not load the library. Check the connection and retry.");
                 var retry = new Button { Content = "Retry loading library" };
                 retry.Click += async (_, _) => { if (browseGate.IsCurrent(lease) && target == client && !closed) await LoadBrowseAsync(); };
-                panel.Children.Add(retry);
+                browseRetry = retry;
+                RenderBrowse();
             }
         }
         finally
@@ -539,7 +571,9 @@ public sealed partial class MainWindow : Window
             if (!library && moreSongs) AddLoadMore(section);
             panel.Children.Add(section);
         }
-        if (panel.Children.Count == 0) panel.Children.Add(Text(string.IsNullOrEmpty(query) ? "No music found in this collection." : "No matching albums, playlists, artists, or songs.", 16, true));
+        if (browseRetry is { } retry) panel.Children.Add(retry);
+        else if (panel.Children.Count == 0 && !(library && startupLibraryPending))
+            panel.Children.Add(Text(string.IsNullOrEmpty(query) ? "No music found in this collection." : "No matching albums, playlists, artists, or songs.", 16, true));
         trace?.Record(ArtworkTraceEvent.RenderFinished, render);
     }
 

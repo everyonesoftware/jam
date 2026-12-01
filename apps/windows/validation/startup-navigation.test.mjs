@@ -11,8 +11,21 @@ const main = read('MainWindow.cs');
 const navigation = read('MainWindow.Navigation.cs');
 const artistsSource = read('MainWindow.Artists.cs');
 const shelves = read('MainWindow.LibraryShelves.cs');
+const offline = read('MainWindow.Offline.cs');
 const playlistSource = read('MainWindow.Playlists.cs');
 const method = (source, start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+const searchHandler = '        C<TextBox>("SearchBox").TextChanged += async (_, _) =>\n        {';
+assert.ok(main.includes(searchHandler));
+
+test('the first Library frame shows a neutral connection check instead of the signed-out welcome', () => {
+  const shell = read('Shell.xaml');
+  const status = shell.match(/<TextBlock\b[^>]*x:Name="StartupLibraryStatus"[^>]*>/)?.[0];
+  assert.ok(status, 'the startup status is part of the runtime-loaded shell');
+  assert.match(status, /Text="Checking for a saved connection…"/);
+  assert.match(status, /AutomationProperties.LiveSetting="Polite"/);
+  assert.doesNotMatch(status, /Visibility="Collapsed"/);
+  assert.match(shell, /<StackPanel\b[^>]*x:Name="WelcomePanel"[^>]*Visibility="Collapsed"/);
+});
 
 test('delayed real startup/navigation methods preserve user destination and Back history without cancelling catalog load', () => {
   // Compile the actual production method bodies, not a second implementation of routing.
@@ -42,6 +55,7 @@ ${method(main, '    private async Task InitializeAsync()', '    private static a
 ${method(main, '    private async Task NavigateAsync(', '    private void SetNavigation()')}
 ${method(shelves, '    private ScrollView LibraryScroll', '    private static Grid CreateLibraryShelfHeader')}
 ${method(main, '    private async Task LoadBrowseAsync(', '    private StackPanel NewSection(')}
+${method(offline, '    private bool reconnecting;', '    private async Task RemoveAccountAsync()')}
 ${method(main, '    private void AddLoadMore(', '    private string detailTitle')}
 ${method(main, '    private async Task OpenCollectionAsync(', '    private void RenderDetail()')}
 ${method(artistsSource, '    private async Task OpenArtistAsync(', '    private void RenderArtistHeader(')}
@@ -55,6 +69,12 @@ ${method(navigation, '    private async Task GoBackAsync()', '\n}')}
     readonly OfflineSettings offlineSettings = new();
     Task cacheInitialization = Task.CompletedTask;
     bool closed, updatingNavigation, browsePending, detailLoading, detailError, accountChangePending, artistsLoaded;
+    bool startupLibraryPending;
+    Button? browseRetry;
+    bool playbackInterrupted, playIntended;
+    int queueIndex = -1;
+    double interruptedPosition;
+    void SelectTrack(int index, bool play, double position) { }
     IReadOnlyList<Artist> artists = [];
     IReadOnlyList<Album> artistAlbums = [];
     bool artistSongsIncomplete;
@@ -72,6 +92,7 @@ ${method(navigation, '    private async Task GoBackAsync()', '\n}')}
     readonly TaskCompletionSource cache = new(), ping = new(), catalog = new();
     string delay = "";
     bool fail, restored, catalogRead;
+    int offlineRenders, pingCalls, songSearchCalls;
     readonly Dictionary<string, object> controls = new();
     ShelfScrollHost? libraryScrollHost;
     T C<T>(string name) where T : new()
@@ -88,6 +109,11 @@ ${method(navigation, '    private async Task GoBackAsync()', '\n}')}
     void AddSongs(StackPanel section, List<Song> tracks, string layout, CancellationToken token, bool showRatings = false)
         => section.Children.AddRange(tracks.Select(song => (object)song.Id));
     string Text(string text, int size, bool muted) => text;
+    async Task ChangeSearchAsync(string text)
+    {
+        C<TextBox>("SearchBox").Text = text;
+${method(main, searchHandler, '\n        };').slice(searchHandler.length)}
+    }
 ${method(navigation, '    private NavigationView CaptureNavigation()', '    private void InitializeNavigation()')}
     string ReadMode(string _) => "grid";
     void InitializeOfflineSettings() { }
@@ -95,7 +121,8 @@ ${method(navigation, '    private NavigationView CaptureNavigation()', '    priv
     {
         navigationHistory.Clear(); detailCollection = null;
         client = target; connection = profile; connectionLease = connectionGate.Begin();
-        client.Ping = async () => { if (delay == "ping") await ping.Task; if (fail && delay == "ping") throw new Exception(); };
+        client.Ping = async () => { pingCalls++; if (delay == "ping") await ping.Task; if (fail && delay == "ping") throw new Exception(); };
+        client.Search = (_, _, _) => { songSearchCalls++; return Task.FromResult<IReadOnlyList<Song>>([]); };
         cacheInitialization = delay == "cache" ? cache.Task : Task.CompletedTask;
     }
     void RestorePlayback() => restored = true;
@@ -110,7 +137,7 @@ ${method(navigation, '    private NavigationView CaptureNavigation()', '    priv
         if (tracks is null) membership.Remove(identity);
         else membership[identity] = tracks;
     }
-    void RenderOfflineBrowse() { }
+    void RenderOfflineBrowse() { offlineRenders++; }
     void ShowError(string _) { }
     async Task<(IReadOnlyList<Album> Albums, IReadOnlyList<Playlist> Playlists)> ReadLibraryAsync(NavidromeClient target, CancellationToken token)
     {
@@ -122,6 +149,51 @@ ${method(navigation, '    private NavigationView CaptureNavigation()', '    priv
     static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     public static async Task Run()
     {
+        foreach (var phase in new[] { "cache", "ping", "catalog" })
+        {
+            var window = new MainWindow { delay = phase };
+            var startup = window.InitializeAsync();
+            Check(!startup.IsCompleted && window.page == "library" && window.offlineRenders == 0 && window.songSearchCalls == 0,
+                "online startup must stay on Library without mounting Offline or fetching browse results during " + phase);
+            Check(window.C<TextBlock>("StartupLibraryStatus").Visibility == Visibility.Visible &&
+                window.C<TextBlock>("StartupLibraryStatus").Text.Contains("Connecting") &&
+                window.C<StackPanel>("WelcomePanel").Visibility == Visibility.Collapsed &&
+                window.LibraryScroll.Visibility == Visibility.Visible, "Library must show connection status during " + phase);
+            window.cache.TrySetResult(); window.ping.TrySetResult(); window.catalog.TrySetResult();
+            await startup;
+            Check(window.restored && window.offlineRenders == 0 && window.songSearchCalls == 1 &&
+                window.Rendered.Contains("Loaded album") && window.Rendered.Contains("Loaded playlist") &&
+                window.C<TextBlock>("StartupLibraryStatus").Visibility == Visibility.Collapsed,
+                "successful startup restores playback and renders Library only after the catalog");
+            Console.WriteLine("PASS direct Library startup during " + phase);
+        }
+        {
+            var window = new MainWindow(); window.offlineSettings.Offline = true;
+            await window.InitializeAsync();
+            Check(window.page == "offline" && window.offlineRenders == 1 && window.pingCalls == 0 &&
+                window.songSearchCalls == 0 && window.restored && !window.navigationHistory.TryBack(out _),
+                "explicit Offline mode restores playback and opens Offline without any startup network calls");
+        }
+        {
+            var window = new MainWindow { delay = "catalog" };
+            var startup = window.InitializeAsync();
+            await window.NavigateAsync("library");
+            Check(window.songSearchCalls == 0 && !window.navigationHistory.TryBack(out _),
+                "reselecting Library must not fetch the initial browse before the catalog or add history");
+            window.catalog.SetResult(); await startup;
+            Check(window.songSearchCalls == 1 && window.Rendered.Contains("Loaded album") && window.offlineRenders == 0,
+                "the same-page navigation fence must not prevent the initial browse from rendering");
+        }
+        {
+            var window = new MainWindow();
+            ProfileStore.HasSavedProfile = false;
+            try { await window.InitializeAsync(); }
+            finally { ProfileStore.HasSavedProfile = true; }
+            Check(window.client is null && window.pingCalls == 0 && window.offlineRenders == 0 &&
+                window.C<StackPanel>("WelcomePanel").Visibility == Visibility.Visible &&
+                window.C<TextBlock>("StartupLibraryStatus").Visibility == Visibility.Collapsed,
+                "confirmed signed-out startup must reveal the welcome instead of remaining in the connection check");
+        }
         {
             var window = new MainWindow();
             await window.NavigateAsync("library", remember: false);
@@ -256,28 +328,85 @@ ${method(navigation, '    private NavigationView CaptureNavigation()', '    priv
             Check(window.Rendered.SequenceEqual(expected) && window.CaptureNavigation() == chosen,
                 "same-page sidebar must retain published filtered catalog");
             await window.GoBackAsync();
-            Check(window.page == "offline" && !window.navigationHistory.TryBack(out _), "publication must preserve exact history");
+            Check(window.page == "library" && !window.navigationHistory.TryBack(out _), "publication must preserve exact history without an Offline detour");
             Console.WriteLine("PASS rendered delayed catalog " + activePage + " query/layout/history");
+        }
+        {
+            var window = new MainWindow { delay = "cache" };
+            var startup = window.InitializeAsync();
+            var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var response = new TaskCompletionSource<IReadOnlyList<Song>>();
+            int calls = 0;
+            window.client!.Search = (_, _, token) => { calls++; entered.TrySetResult(token); return response.Task; };
+            var search = window.ChangeSearchAsync("Loaded");
+            var token = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var reconnect = window.ReconnectAsync();
+            Check(reconnect.IsCompleted && !token.IsCancellationRequested && calls == 1 && window.browsePending,
+                "startup reconnect must not replace a pending Library search");
+            await reconnect;
+            response.SetResult([new Song("Loaded song")]); await search;
+            window.cache.SetResult(); await startup;
+            Check(window.Rendered.SequenceEqual(new[] { "Loaded playlist", "Loaded album", "Loaded song" }) && calls == 1,
+                "startup after reconnect must retain the original search and render the catalog");
+        }
+        foreach (bool pending in new[] { true, false })
+        {
+            var window = new MainWindow { delay = "catalog" };
+            var startup = window.InitializeAsync();
+            var response = new TaskCompletionSource<IReadOnlyList<Song>>();
+            var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var result = new[] { new Song("Loaded song") };
+            window.client!.Search = (q, offset, token) => {
+                if (q != "Loaded") return Task.FromResult<IReadOnlyList<Song>>([]);
+                started.SetResult(token); return response.Task;
+            };
+            var search = window.ChangeSearchAsync("Loaded");
+            var searchToken = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            if (!pending) { response.SetResult(result); await search; }
+            var chosen = window.CaptureNavigation();
+            long version = window.browseResultsVersion, revision = window.navigationRevision;
+            window.catalog.SetResult(); await startup;
+            Check(window.CaptureNavigation() == chosen && window.C<TextBox>("SearchBox").Text == "Loaded" &&
+                window.navigationRevision == revision && window.browseResultsVersion == version && !searchToken.IsCancellationRequested,
+                "catalog publication must not navigate or replace a search typed on the initial Library page");
+            if (pending)
+            {
+                Check(!search.IsCompleted && window.browsePending && window.BrowseContent.Children.Count == 0,
+                    "publication must not render over pending search");
+                response.SetResult(result); await search;
+            }
+            Check(window.Rendered.SequenceEqual(new[] { "Loaded playlist", "Loaded album", "Loaded song" }),
+                "initial Library search must render the latest catalog with its own results");
+            Console.WriteLine("PASS initial Library " + (pending ? "pending" : "completed") + " search keeps its results and query");
+        }
+        {
+            var window = new MainWindow { delay = "catalog", fail = true };
+            var startup = window.InitializeAsync();
+            var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var response = new TaskCompletionSource<IReadOnlyList<Song>>();
+            window.client!.Search = (_, _, token) => { entered.SetResult(token); return response.Task; };
+            var search = window.ChangeSearchAsync("Kept");
+            var token = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            window.catalog.SetResult(); await startup;
+            Check(window.page == "library" && window.query == "Kept" && window.C<TextBox>("SearchBox").Text == "Kept" &&
+                window.offlineRenders == 0 && !token.IsCancellationRequested,
+                "a failed catalog must not send a user-owned search to Offline or cancel it");
+            response.SetResult([new Song("Kept song")]); await search;
+            Check(window.Rendered.Contains("Kept song"), "the search still publishes on catalog failure");
         }
         {
             var window = new MainWindow { delay = "catalog" };
             var startup = window.InitializeAsync();
-            await window.NavigateAsync("library");
-            var response = new TaskCompletionSource<IReadOnlyList<Song>>();
-            CancellationToken searchToken = default;
-            window.client!.Search = (q, offset, token) => { searchToken = token; return response.Task; };
-            window.query = "Loaded"; window.mode = "list";
-            var search = window.LoadBrowseAsync();
-            var chosen = window.CaptureNavigation();
-            long version = window.browseResultsVersion;
+            window.client!.Search = (_, _, _) => Task.FromException<IReadOnlyList<Song>>(new IOException());
+            await window.ChangeSearchAsync("Loaded");
+            var retry = window.BrowseContent.Children.OfType<Button>().Single();
             window.catalog.SetResult(); await startup;
-            Check(!search.IsCompleted && !searchToken.IsCancellationRequested && window.browsePending &&
-                window.BrowseContent.Children.Count == 0 && window.browseResultsVersion == version &&
-                window.CaptureNavigation() == chosen, "publication must not cancel, replace or render over active search");
-            response.SetResult(new[] { new Song("Loaded song") }); await search;
-            Check(window.Rendered.SequenceEqual(new[] { "Loaded playlist", "Loaded album", "Loaded song" }),
-                "pending search must render latest catalog with its own results");
-            Console.WriteLine("PASS active search retains ownership and renders published catalog on completion");
+            Check(window.BrowseContent.Children.Contains(retry) && window.Rendered.Contains("Loaded album"),
+                "publishing the catalog must preserve a failed search's retry and render available matches");
+            window.client.Search = (_, _, _) => Task.FromResult<IReadOnlyList<Song>>([new Song("Loaded song")]);
+            retry.Invoke();
+            Check(!window.BrowseContent.Children.Contains(retry) && window.Rendered.Contains("Loaded song"),
+                "the preserved retry must run the current query and clear the retry on success");
         }
         {
             var window = new MainWindow { delay = "catalog" };
@@ -388,6 +517,8 @@ ${method(navigation, '    private NavigationView CaptureNavigation()', '    priv
             var startup = window.InitializeAsync();
             window.catalog.SetResult(); await startup;
             Check(window.page == (fail ? "offline" : "library"), "untouched startup must retain its default route");
+            Check(window.offlineRenders == (fail ? 1 : 0) && window.C<TextBlock>("StartupLibraryStatus").Visibility == Visibility.Collapsed,
+                "only a startup failure opens Offline and it clears connection status");
             Check(!window.navigationHistory.TryBack(out _), "default startup routes must not create history");
             Console.WriteLine("PASS untouched startup " + (fail ? "failure" : "success"));
         }
@@ -417,7 +548,13 @@ record ArtistLibrary(Artist Artist, IReadOnlyList<Album> Albums, IReadOnlyList<S
 record ArtistNavigation(Artist Artist, string View);
 record ArtistAlbumNavigation(Album Album);
 record ConnectionProfile(string Name = "Saved", string ServerUrl = "https://example.test", string Username = "user");
-class ProfileStore { public string DirectoryPath => "."; public ConnectionProfile ReadProfile() => new(); public string ReadPassword(ConnectionProfile _) => ""; }
+class ProfileStore
+{
+    public static bool HasSavedProfile = true;
+    public string DirectoryPath => ".";
+    public ConnectionProfile? ReadProfile() => HasSavedProfile ? new() : null;
+    public string ReadPassword(ConnectionProfile _) => "";
+}
 class SessionStore { public SessionStore(string path) { } }
 class OfflineSettings { public bool Offline; }
 class NavidromeClient : IDisposable
@@ -439,7 +576,7 @@ class NavidromeClient : IDisposable
 }
 enum Visibility { Visible, Collapsed }
 enum Symbol { ViewAll, List }
-class TextBlock { public string Text = ""; }
+class TextBlock { public string Text = ""; public Visibility Visibility; }
 class TextBox { public string Text = "", PlaceholderText = ""; public Visibility Visibility; }
 class Button
 {

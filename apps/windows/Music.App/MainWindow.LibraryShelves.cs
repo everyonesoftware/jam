@@ -19,6 +19,7 @@ public sealed partial class MainWindow
     {
         ReleaseLibraryScrollHost();
         LibraryScroll.Visibility = Visibility.Collapsed;
+        C<TextBlock>("StartupLibraryStatus").Visibility = Visibility.Collapsed;
         C<StackPanel>("LibraryPanel").Children.Clear();
     }
 
