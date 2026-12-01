@@ -1,8 +1,8 @@
 <Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="Shell" RequestedTheme="Dark" Background="#1c211f">
   <Grid.Resources>
-    <ItemsPanelTemplate x:Key="LibraryRowPanel">
-      <ItemsStackPanel Orientation="Horizontal"/>
-    </ItemsPanelTemplate>
+    <ControlTemplate x:Key="LibrarySongsTemplate" TargetType="ListView">
+      <ItemsPresenter/>
+    </ControlTemplate>
     <DataTemplate x:Key="DetailRowTemplate">
       <Grid/>
     </DataTemplate>
@@ -277,6 +277,11 @@
           </Grid>
         </StackPanel>
       </ScrollViewer>
+      <ScrollView x:Name="LibraryScroll" Grid.Row="3" Visibility="Collapsed"
+                  ContentOrientation="Vertical" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Hidden"
+                  VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel x:Name="LibraryPanel" Spacing="24"/>
+      </ScrollView>
       <!-- A finite viewport is required for native row virtualization. -->
       <Grid Grid.Row="3" x:Name="DetailHost" Visibility="Collapsed">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>

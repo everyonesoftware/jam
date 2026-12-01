@@ -231,11 +231,18 @@ public sealed partial class MainWindow
                 NativeRequire(checks, "remainingOrderRestoration", playbackOrder!.RemainingOrder.SequenceEqual(new[] { 1, 0 }));
             }
             category = "native-controls";
-            await NavigateAsync("library");
+            await NavigateAsync("library", remember: false);
             root.UpdateLayout();
-            NativeRequire(checks, "populatedLibraryTree", NativeTree(C<StackPanel>("BrowsePanel")).OfType<ListViewBase>().Count(v => v.Items.Count > 0) == 3);
-            await NativeAcceptance.WaitAsync(() => NativeHasRealizedFixtureText(C<StackPanel>("BrowsePanel")));
-            NativeRequire(checks, "realizedLibraryTree", NativeHasRealizedFixtureText(C<StackPanel>("BrowsePanel")));
+            var libraryPanel = C<StackPanel>("LibraryPanel");
+            var shelves = NativeTree(libraryPanel).OfType<ItemsView>().ToArray();
+            NativeRequire(checks, "populatedLibraryTree", LibraryScroll.Visibility == Visibility.Visible &&
+                C<ScrollViewer>("MainScroll").Visibility == Visibility.Collapsed && shelves.Length == 3);
+            await NativeAcceptance.WaitAsync(() => shelves.All(view => view.ItemsSource is IReadOnlyList<Card> { Count: > 0 } &&
+                view.ScrollView is { ViewportWidth: > 0, HorizontalScrollBarVisibility: ScrollingScrollBarVisibility.Hidden } &&
+                NativeTree(view).OfType<ItemContainer>().Any(item =>
+                    item.Child is FrameworkElement { ActualWidth: > 0 } card && card.ContextFlyout is not null &&
+                    ReferenceEquals(item.ContextFlyout, card.ContextFlyout) && !string.IsNullOrEmpty(AutomationProperties.GetName(item)))));
+            NativeRequire(checks, "realizedLibraryTree", NativeHasRealizedFixtureText(libraryPanel));
             foreach (var entry in new[] { ("AlbumsNav", "albums", "list"), ("PlaylistsNav", "playlists", "list"), ("ArtistsNav", "artists", "grid"), ("SongsNav", "songs", "grid") })
             {
                 NativeInvoke(entry.Item1);
@@ -243,6 +250,8 @@ public sealed partial class MainWindow
                 if (stage == "seed") SetMode(entry.Item3);
                 else NativeRequire(checks, "viewRestoration-" + entry.Item2, mode == entry.Item3);
                 root.UpdateLayout();
+                NativeRequire(checks, "legacyViewport-" + entry.Item2, LibraryScroll.Visibility == Visibility.Collapsed &&
+                    C<ScrollViewer>("MainScroll").Visibility == Visibility.Visible);
                 NativeRequire(checks, "populatedTree-" + entry.Item2, NativeTree(C<StackPanel>("BrowsePanel")).OfType<ListViewBase>().Any(v => v.Items.Count > 0));
                 await NativeAcceptance.WaitAsync(() => NativeHasRealizedFixtureText(C<StackPanel>("BrowsePanel")));
                 NativeRequire(checks, "realizedTree-" + entry.Item2, NativeHasRealizedFixtureText(C<StackPanel>("BrowsePanel")));

@@ -1,5 +1,4 @@
 using System.Reflection;
-using EveryoneSoftware.WindowsCommon;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -150,14 +149,12 @@ public sealed partial class MainWindow : Window
         timer.Interval = TimeSpan.FromSeconds(1);
         timer.Tick += (_, _) => Tick();
         root.Loaded += async (_, _) => { if (!initialized) { initialized = true; await InitializeAsync(); } };
-        Closed += (_, _) => { shelfTrace?.Save(shelfTouchpad?.AcceptedBatches); shelfTouchpad?.Dispose(); Shutdown(); };
+        Closed += (_, _) => { ReleaseLibraryScrollHost(); Shutdown(); };
 
         SetNavigation();
         RenderQueue();
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         taskbarPlayback = TaskbarPlayback.Attach(hwnd, DispatcherQueue, Previous, TogglePlayback, () => Step(1));
-        if (Environment.GetCommandLineArgs().Contains("--lock-shelf-axis", StringComparer.Ordinal))
-            shelfTouchpad = ShelfTouchpadInput.TryAttach(hwnd, root);
         UpdateTransport();
     }
 
@@ -390,7 +387,7 @@ public sealed partial class MainWindow : Window
         C<StackPanel>("BrowsePanel").Visibility = target != "settings" && client is not null ? Visibility.Visible : Visibility.Collapsed;
         C<ProgressBar>("BusyBar").Visibility = Visibility.Collapsed;
         C<TextBox>("SearchBox").PlaceholderText = target == "library" ? "Search your library" : "Search " + target;
-        C<ScrollViewer>("MainScroll").ChangeView(null, 0, null);
+        SetBrowseViewport();
         if (target == "settings") C<Border>("QueuePane").Visibility = Visibility.Collapsed;
         mode = destination.Mode;
         C<SymbolIcon>("LayoutIcon").Symbol = mode == "grid" ? Symbol.ViewAll : Symbol.List;
@@ -433,7 +430,7 @@ public sealed partial class MainWindow : Window
         browsePending = true;
         browseResultsVersion++;
         moreSongs = false;
-        C<StackPanel>("BrowsePanel").Children.Clear();
+        var panel = ClearBrowseContent();
         var lease = browseGate.Begin();
         var target = client;
         string requestedPage = page, requestedQuery = query;
@@ -463,7 +460,7 @@ public sealed partial class MainWindow : Window
                 ShowError("Could not load the library. Check the connection and retry.");
                 var retry = new Button { Content = "Retry loading library" };
                 retry.Click += async (_, _) => { if (browseGate.IsCurrent(lease) && target == client && !closed) await LoadBrowseAsync(); };
-                C<StackPanel>("BrowsePanel").Children.Add(retry);
+                panel.Children.Add(retry);
             }
         }
         finally
@@ -481,7 +478,7 @@ public sealed partial class MainWindow : Window
         if (client is null || page is "settings" or "detail") return;
         if (offlineSettings.Offline || page == "offline") { RenderOfflineBrowse(); return; }
         var artLease = artworkGate.Begin();
-        var panel = C<StackPanel>("BrowsePanel"); panel.Children.Clear(); panel.Spacing = 24;
+        var panel = ClearBrowseContent(); panel.Spacing = 24;
         bool Match(string text) => text.Contains(query, StringComparison.OrdinalIgnoreCase);
         var foundAlbums = albums.Where(a => Match(a.Name + " " + a.Artist)).ToList();
         var foundPlaylists = playlists.Where(p => Match(p.Name)).ToList();
@@ -550,6 +547,11 @@ public sealed partial class MainWindow : Window
     private sealed record Card(string Title, string Subtitle, string? ArtId, object Value);
     private void AddCollection(StackPanel section, IReadOnlyList<Card> cards, string layout, CancellationToken token)
     {
+        if (layout == "row")
+        {
+            AddLibraryShelf(section, cards, token);
+            return;
+        }
         var owner = connectionLease;
         long renderedVersion = browseResultsVersion;
         string renderedPage = page;
@@ -559,15 +561,8 @@ public sealed partial class MainWindow : Window
         if (layout == "list" && page == "playlists") StretchPlaylistRows(view);
         ScrollViewer.SetVerticalScrollMode(view, ScrollMode.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(view, ScrollBarVisibility.Disabled);
-        if (layout == "row")
-        {
-            view.ItemsPanel = (ItemsPanelTemplate)root.Resources["LibraryRowPanel"];
-            ScrollViewer.SetHorizontalScrollMode(view, ScrollMode.Enabled);
-            ScrollViewer.SetHorizontalScrollBarVisibility(view, ScrollBarVisibility.Hidden);
-            BindLibraryShelf(section, view);
-        }
         BindPlaylistContext(view);
-        foreach (var card in cards) view.Items.Add(CardElement(card, layout == "row" ? "grid" : layout, token));
+        foreach (var card in cards) view.Items.Add(CardElement(card, layout, token));
         view.ItemClick += async (_, e) =>
         {
             if (closed || !connectionGate.IsCurrent(owner) || e.ClickedItem is not FrameworkElement item) return;
@@ -576,7 +571,7 @@ public sealed partial class MainWindow : Window
         };
         section.Children.Add(view);
     }
-    private FrameworkElement CardElement(Card card, string layout, CancellationToken token, Song? song = null)
+    private FrameworkElement CardElement(Card card, string layout, CancellationToken token, Song? song = null, bool deferArtwork = false)
     {
         if (card.Value is Artist artist) return ArtistCard(artist, layout, token);
         var outer = new Grid { Tag = card.Value, Margin = new Thickness(0, 0, 12, 12), Padding = new Thickness(4), MinHeight = 60 };
@@ -599,7 +594,8 @@ public sealed partial class MainWindow : Window
         if (card.Value is Playlist playlist && page == "playlists") AddPlaylistRowOverflow(outer, playlist, layout);
         else AddCollectionPlaylistAction(outer, card.Value);
         AutomationProperties.SetName(outer, card.Title + ", " + card.Subtitle);
-        if (!offlineSettings.Offline) _ = artwork.SetAsync(art, card.ArtId, client!, token);
+        if (deferArtwork) BindLibraryCover(art, card.ArtId, token);
+        else if (!offlineSettings.Offline) _ = artwork.SetAsync(art, card.ArtId, client!, token);
         return outer;
     }
 
@@ -610,6 +606,8 @@ public sealed partial class MainWindow : Window
         view.SelectionMode = ListViewSelectionMode.None; view.IsItemClickEnabled = true;
         view.HorizontalAlignment = HorizontalAlignment.Stretch;
         view.Padding = new Thickness(0);
+        // The preview is at most eight rows; the Library host is its only scroller.
+        if (UseLibraryViewport) view.Template = (ControlTemplate)root.Resources["LibrarySongsTemplate"];
         if (layout == "list")
         {
             // Stretch the container itself so star columns receive the viewport.
@@ -770,6 +768,7 @@ public sealed partial class MainWindow : Window
     }
     private void ClearDetail()
     {
+        ClearLibraryViewport();
         C<GridView>("ArtistAlbumList").ItemsSource = null;
         C<GridView>("ArtistAlbumList").Visibility = Visibility.Collapsed;
         artistAlbums = [];
@@ -854,6 +853,7 @@ public sealed partial class MainWindow : Window
     private void RenderDetail()
     {
         artworkGate.Cancel();
+        ClearLibraryViewport();
         C<StackPanel>("BrowsePanel").Children.Clear();
         C<ScrollViewer>("MainScroll").Visibility = Visibility.Collapsed;
         C<Grid>("DetailHost").Visibility = Visibility.Visible;

@@ -10,6 +10,7 @@ const read = name => readFileSync(new URL(name, app), 'utf8').replaceAll('\r\n',
 const main = read('MainWindow.cs');
 const navigation = read('MainWindow.Navigation.cs');
 const artistsSource = read('MainWindow.Artists.cs');
+const shelves = read('MainWindow.LibraryShelves.cs');
 const playlistSource = read('MainWindow.Playlists.cs');
 const method = (source, start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
 
@@ -39,6 +40,7 @@ ${method(playlistSource, '    private IReadOnlyList<Playlist> MergePlaylistCatal
 ${method(playlistSource, '    private void InvalidatePlaylistDestination(', '    private void RenderUnverifiedPlaylistAction(')}
 ${method(main, '    private async Task InitializeAsync()', '    private static async Task<(IReadOnlyList<Album>')}
 ${method(main, '    private async Task NavigateAsync(', '    private void SetNavigation()')}
+${method(shelves, '    private ScrollView LibraryScroll', '    private static Grid CreateLibraryShelfHeader')}
 ${method(main, '    private async Task LoadBrowseAsync(', '    private StackPanel NewSection(')}
 ${method(main, '    private void AddLoadMore(', '    private string detailTitle')}
 ${method(main, '    private async Task OpenCollectionAsync(', '    private void RenderDetail()')}
@@ -71,12 +73,13 @@ ${method(navigation, '    private async Task GoBackAsync()', '\n}')}
     string delay = "";
     bool fail, restored, catalogRead;
     readonly Dictionary<string, object> controls = new();
+    ShelfScrollHost? libraryScrollHost;
     T C<T>(string name) where T : new()
     {
         if (!controls.ContainsKey(name)) controls[name] = new T();
         return (T)controls[name];
     }
-    List<string> Rendered => C<StackPanel>("BrowsePanel").Children.OfType<StackPanel>()
+    List<string> Rendered => BrowseContent.Children.OfType<StackPanel>()
         .SelectMany(section => section.Children).OfType<string>().ToList();
     StackPanel NewSection(string title, string target) => new();
     record Card(string Name, string Subtitle, string? Art, object Value);
@@ -96,7 +99,7 @@ ${method(navigation, '    private NavigationView CaptureNavigation()', '    priv
         cacheInitialization = delay == "cache" ? cache.Task : Task.CompletedTask;
     }
     void RestorePlayback() => restored = true;
-    void ClearDetail() { detailLoading = false; }
+    void ClearDetail() { ClearLibraryViewport(); detailLoading = false; }
     void SetNavigation() { }
     void RenderDetail() { }
     void InvalidateCollectionMembership() { }
@@ -119,6 +122,29 @@ ${method(navigation, '    private NavigationView CaptureNavigation()', '    priv
     static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     public static async Task Run()
     {
+        {
+            var window = new MainWindow();
+            await window.NavigateAsync("library", remember: false);
+            var legacy = window.C<ScrollViewer>("MainScroll");
+            var library = window.LibraryScroll;
+            Check(legacy.Visibility == Visibility.Visible && library.Visibility == Visibility.Collapsed,
+                "signed-out Library must keep the welcome viewport");
+            window.client = new(new ConnectionProfile(), "");
+            await window.NavigateAsync("library", remember: false);
+            Check(legacy.Visibility == Visibility.Collapsed && library.Visibility == Visibility.Visible && library.Resets == 1 &&
+                ReferenceEquals(window.BrowseContent, window.C<StackPanel>("LibraryPanel")),
+                "connected online Library must render and reset its own viewport");
+            await window.NavigateAsync("settings");
+            Check(legacy.Visibility == Visibility.Visible && library.Visibility == Visibility.Collapsed &&
+                window.C<StackPanel>("LibraryPanel").Children.Count == 0, "leaving Library releases its shelves");
+            await window.GoBackAsync();
+            Check(library.Visibility == Visibility.Visible && library.Resets == 2, "Back must restore and reset Library");
+            window.offlineSettings.Offline = true;
+            await window.NavigateAsync("library", remember: false);
+            Check(legacy.Visibility == Visibility.Visible && library.Visibility == Visibility.Collapsed &&
+                ReferenceEquals(window.BrowseContent, window.C<StackPanel>("BrowsePanel")),
+                "offline Library must keep the original offline viewport");
+        }
         {
             var window = new MainWindow(); await window.InitializeAsync();
             var playlist = new Playlist("checking", "Before edit");
@@ -246,7 +272,7 @@ ${method(navigation, '    private NavigationView CaptureNavigation()', '    priv
             long version = window.browseResultsVersion;
             window.catalog.SetResult(); await startup;
             Check(!search.IsCompleted && !searchToken.IsCancellationRequested && window.browsePending &&
-                window.C<StackPanel>("BrowsePanel").Children.Count == 0 && window.browseResultsVersion == version &&
+                window.BrowseContent.Children.Count == 0 && window.browseResultsVersion == version &&
                 window.CaptureNavigation() == chosen, "publication must not cancel, replace or render over active search");
             response.SetResult(new[] { new Song("Loaded song") }); await search;
             Check(window.Rendered.SequenceEqual(new[] { "Loaded playlist", "Loaded album", "Loaded song" }),
@@ -426,7 +452,11 @@ class Grid { public Visibility Visibility; }
 class ProgressBar { public Visibility Visibility; }
 class Border { public Visibility Visibility; }
 class SymbolIcon { public Symbol Symbol; }
-class ScrollViewer { public void ChangeView(object? x, int y, object? z) { } }
+class ScrollViewer { public Visibility Visibility; public void ChangeView(object? x, int y, object? z) { } }
+class ScrollView { public Visibility Visibility; public int Resets; public void ScrollTo(int x, int y, ScrollingScrollOptions options) { if (x == 0 && y == 0) Resets++; } }
+class ShelfScrollHost { public ShelfScrollHost(ScrollView view) { } public void Dispose() { } }
+enum ScrollingAnimationMode { Disabled }
+class ScrollingScrollOptions { public ScrollingScrollOptions(ScrollingAnimationMode mode) { } }
 `);
     const result = spawnSync('dotnet', ['run', '--project', join(dir, 'StartupChecks.csproj'), '-c', 'Release'], { encoding: 'utf8', timeout: 120_000 });
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);

@@ -23,19 +23,7 @@ import { readFileSync, existsSync } from 'node:fs';
 const app = new URL('../Music.App/', import.meta.url);
 const source = readFileSync(new URL('MainWindow.cs', app), 'utf8').replaceAll('\r\n', '\n');
 const shelfFile = new URL('MainWindow.LibraryShelves.cs', app);
-test('optional shelf tracing observes wheel and native viewport movement without routing input', () => {
-  const shelves = readFileSync(shelfFile, 'utf8');
-  assert.match(shelves, /arrows\.Bind\(view,[^\n]+\);\s*shelfTrace\?\.Observe\(view,/);
-  const trace = readFileSync(new URL('ShelfInputTrace.cs', app), 'utf8');
-  assert.match(trace, /Contains\("--trace-shelf-input", StringComparer\.Ordinal\)/);
-  assert.match(trace, /PointerWheelChangedEvent, wheel, handledEventsToo: true/);
-  for (const name of ['DirectManipulationStarted', 'DirectManipulationCompleted', 'ViewChanged']) {
-    assert.match(trace, new RegExp(`${name} \\+=`));
-    assert.match(trace, new RegExp(`${name} -=`));
-  }
-  assert.match(trace, /entries\.Count < MaxEntries/);
-  assert.doesNotMatch(trace, /\.Handled\s*=(?!=)|\.ChangeView\(|OriginalSource/);
-});
+
 const shelves = existsSync(shelfFile) ? readFileSync(shelfFile, 'utf8').replaceAll('\r\n', '\n') : '';
 const shell = readFileSync(new URL('Shell.xaml', app), 'utf8');
 function method(name) {
@@ -81,25 +69,44 @@ test('library collections use one horizontally scrolling row without the eight-c
     assert.match(call, /library \? "row" : mode, artLease.Token\)/);
   }
   const collection = method('AddCollection');
+  assert.match(collection, /if \(layout == "row"\)\s*\{\s*AddLibraryShelf\(section, cards, token\);\s*return;/);
   assert.match(collection, /layout == "grid" \? new GridView\(\) : new ListView\(\)/);
-  assert.match(collection, /if \(layout == "row"\)/);
-  assert.match(collection, /view.ItemsPanel = \(ItemsPanelTemplate\)root.Resources\["LibraryRowPanel"\]/);
-  assert.match(collection, /SetHorizontalScrollMode\(view, ScrollMode.Enabled\)/);
-  assert.match(collection, /SetHorizontalScrollBarVisibility\(view, ScrollBarVisibility.Hidden\)/);
-  assert.match(collection, /BindLibraryShelf\(section, view\)/);
   assert.match(collection, /SetVerticalScrollMode\(view, ScrollMode.Disabled\)/);
-  assert.match(collection, /foreach \(var card in cards\)/);
-  assert.match(collection, /CardElement\(card, layout == "row" \? "grid" : layout, token\)/);
-  assert.doesNotMatch(collection, /cards.Take\(/);
-  assert.match(shell, /<ItemsPanelTemplate x:Key="LibraryRowPanel">\s*<ItemsStackPanel Orientation="Horizontal"\s*\/>\s*<\/ItemsPanelTemplate>/);
+  assert.match(shelves, /new ItemsView[\s\S]*?StackLayout \{ Orientation = Orientation.Horizontal \}/);
+  assert.match(shelves, /ItemTemplate = new LibraryCardFactory\(card => CardElement\(card, "grid", token, deferArtwork: true\)\),\s*ItemsSource = cards/);
+  assert.match(shelves, /: IElementFactory/);
+  assert.match(shelves, /GetElement\(ElementFactoryGetArgs args\)[\s\S]*?createCard\(\(Card\)args.Data\)/);
+  assert.match(shelves, /container.ContextFlyout = card.ContextFlyout/);
+  assert.match(shelves, /AutomationProperties.SetName\(container, AutomationProperties.GetName\(card\)\)/);
+  assert.match(shelves, /container.ContextFlyout\?\.Hide\(\);\s*container.ContextFlyout = null;[\s\S]*?container.Child = null;/);
+  assert.match(shelves, /RecycleElement\(ElementFactoryRecycleArgs args\)[\s\S]*?container.Child = null;[\s\S]*?parent.Children.Remove\(container\)/);
+  assert.match(shelves, /scroller.HorizontalScrollBarVisibility = ScrollingScrollBarVisibility.Hidden/);
+  assert.match(shelves, /view.ItemInvoked \+= [\s\S]*?OpenCollectionAsync\(item.Value\)/);
+  assert.doesNotMatch(shelves, /cards.Take\(|new ListView\(|new GridView\(|foreach \(var card in cards\)/);
 });
 
-test('library shelves use the shared arrows and wheel routing without replacing the clickable heading', () => {
+test('Library has its own vertical ScrollView and keeps other routes on their original scrollers', () => {
+  assert.match(shell, /<\/ScrollViewer>\s*<ScrollView\b[^>]*x:Name="LibraryScroll"[^>]*Grid.Row="3"[^>]*Visibility="Collapsed"[^>]*>\s*<StackPanel x:Name="LibraryPanel"[^>]*\/>\s*<\/ScrollView>/);
+  const library = shell.slice(shell.indexOf('<ScrollView x:Name="LibraryScroll"'), shell.indexOf('</ScrollView>'));
+  assert.match(library, /HorizontalScrollMode="Disabled"/);
+  assert.match(library, /VerticalScrollMode="Enabled"/);
+  assert.doesNotMatch(library, /<ScrollViewer\b/);
+  assert.match(method('NavigateAsync'), /SetBrowseViewport\(\)/);
+  assert.match(method('ClearDetail'), /ClearLibraryViewport\(\)/);
+  assert.match(method('RenderDetail'), /ClearLibraryViewport\(\)/);
+  assert.match(shelves, /page == "library" && client is not null && !offlineSettings.Offline/);
+  assert.match(shelves, /LibraryScroll\.ScrollTo\(0, 0,/);
+  assert.match(shelves, /C<ScrollViewer>\("MainScroll"\)\.ChangeView\(null, 0, null\)/);
+});
+
+test('library shelves use the shared ScrollView host and arrows without native hooks', () => {
   assert.match(shelves, /new HorizontalShelf\(heading, Sage\)/);
   assert.match(shelves, /arrows\.SetTitle\(title\)/);
-  assert.match(shelves, /arrows\.Bind\(view, \(\) => C<ScrollViewer>\("MainScroll"\), shelfTouchpad\)/);
-  assert.match(source, /if \(Environment\.GetCommandLineArgs\(\)\.Contains\("--lock-shelf-axis", StringComparer\.Ordinal\)\)\s*shelfTouchpad = ShelfTouchpadInput\.TryAttach\(hwnd, root\)/);
-  assert.match(source, /Closed \+= [^\n]*shelfTouchpad\?\.Dispose\(\)/);
+  assert.match(shelves, /ClearBrowseContent\(\)[\s\S]*?ReleaseLibraryScrollHost\(\);\s*libraryScrollHost = new ShelfScrollHost\(LibraryScroll\);/);
+  assert.match(shelves, /arrows\.Bind\(view, libraryScrollHost!\)/);
+  assert.match(source, /Closed \+= [^\n]*ReleaseLibraryScrollHost\(\)/);
+  assert.doesNotMatch(source + shelves, /ShelfTouchpadInput|ShelfInputTrace|--lock-shelf-axis|--trace-shelf-input/);
+  assert.match(readFileSync(new URL('Music.App.csproj', app), 'utf8'), /Include="EveryoneSoftware.WindowsCommon" Version="\[0\.1\.10\]"/);
   assert.match(method('NewSection'), /heading.Click \+= async \(_, _\) => await NavigateAsync\(target\)/);
   assert.doesNotMatch(shelves, /PointerWheelChanged/);
 });
@@ -107,6 +114,14 @@ test('library shelves use the shared arrows and wheel routing without replacing 
 test('library song results are query-aware and keep the song search request', () => {
   assert.match(method('RenderBrowse'), /BrowsePolicy.ShowSection\(page, "songs", songs.Count, query\)/);
   assert.match(method('LoadBrowseAsync'), /requestedPage is "library" or "songs".*SearchSongsAsync\(requestedQuery,/);
+});
+
+test('Library search song rows leave wheel input to the page without losing ListView activation', () => {
+  assert.match(shell, /<ControlTemplate x:Key="LibrarySongsTemplate" TargetType="ListView">\s*<ItemsPresenter\s*\/>\s*<\/ControlTemplate>/);
+  const addSongs = method('AddSongs');
+  assert.match(addSongs, /if \(UseLibraryViewport\) view.Template = \(ControlTemplate\)root.Resources\["LibrarySongsTemplate"\]/);
+  assert.match(addSongs, /BindPlaylistContext\(view\)/);
+  assert.match(addSongs, /view.ItemClick \+= [^\n]*StartQueue\(playQueue, index\)/);
 });
 
 test('collection detail virtualizes data rows in a bounded viewport without entrance animations', () => {

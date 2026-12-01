@@ -37,7 +37,7 @@ ${method(nav,'    private NavigationView CaptureNavigation()', '    private void
 readonly NavigationHistory navigationHistory=new(); readonly RequestGate browseGate=new(), connectionGate=new(), artworkGate=new();
 readonly HashSet<string> unverifiedPlaylistIds=new(), deletedPlaylistIds=new();
 readonly Dictionary<string, Playlist> pendingPlaylistDeletions=new();
-Root root=new(); void BindLibraryShelf(StackPanel s,ListViewBase v){} record Card(string Title,string Subtitle,string? ArtId,object Value);
+void AddLibraryShelf(StackPanel s,IReadOnlyList<Card> cards,CancellationToken token){} record Card(string Title,string Subtitle,string? ArtId,object Value);
 void BindPlaylistContext(ListViewBase view){}
 void StretchPlaylistRows(ListViewBase view){}
 readonly CollectionTransport collectionTransport=new(); static object Sage=new(),Muted=new();
@@ -165,7 +165,7 @@ class SymbolIcon{public SymbolIcon(Symbol symbol){}public object? Foreground;}
 static class AutomationProperties{public static void SetName(object element,string name){}public static void SetItemStatus(object element,string status){}}
 static class ToolTipService{public static void SetToolTip(object element,string name){}}
 class ItemsPanelTemplate{}
-class Root{public Dictionary<string,object> Resources=new(){{"LibraryRowPanel",new ItemsPanelTemplate()}};}
+
 enum ListViewSelectionMode{None}
 enum HorizontalAlignment{Stretch,Left}
 enum ScrollMode{Disabled,Enabled}
