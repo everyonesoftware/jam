@@ -12,6 +12,7 @@ internal static class Program
         // Install/uninstall hooks must exit before WinUI or application data opens.
         // Applying downloaded updates remains an explicit user action.
         VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
+        LibraryArtworkTrace.StartForLaunch();
         try
         {
             WinRT.ComWrappersSupport.InitializeComWrappers();
@@ -26,6 +27,7 @@ internal static class Program
             StartupDiagnostics.Write(exception, Environment.GetEnvironmentVariable("MUSIC_STARTUP_DIAGNOSTICS"));
             throw;
         }
+        finally { LibraryArtworkTrace.FinishLaunch(); }
     }
 }
 

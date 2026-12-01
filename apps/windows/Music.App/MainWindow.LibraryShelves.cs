@@ -3,6 +3,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Music.Core;
+using Windows.Foundation;
 
 namespace Music.App;
 
@@ -120,9 +122,61 @@ public sealed partial class MainWindow
         }
     }
 
-    private void BindLibraryCover(Image image, string? artId, CancellationToken token)
+    private static int TraceLibraryCard(object value) => LibraryArtworkTrace.Current?.Begin(value switch
     {
-        if (string.IsNullOrWhiteSpace(artId) || client is not { } target) return;
+        Playlist => ArtworkTraceEvent.PlaylistCardCreated,
+        Artist => ArtworkTraceEvent.ArtistCardCreated,
+        _ => ArtworkTraceEvent.AlbumCardCreated
+    }) ?? 0;
+
+    private static void WatchLibraryCoverViewport(FrameworkElement element, LibraryArtworkTrace? trace, int traceCard)
+    {
+        if (trace is null) return;
+        bool Sample()
+        {
+            int viewport = CoverViewport(element);
+            if (viewport == 0) return false;
+            trace.Record(ArtworkTraceEvent.CoverViewportSample, traceCard, viewport);
+            return true;
+        }
+        void AfterLayout(object? sender, object args)
+        {
+            if (Sample()) element.LayoutUpdated -= AfterLayout;
+        }
+        element.Loaded += (_, _) =>
+        {
+            element.LayoutUpdated -= AfterLayout;
+            if (!Sample()) element.LayoutUpdated += AfterLayout;
+        };
+        element.Unloaded += (_, _) => element.LayoutUpdated -= AfterLayout;
+    }
+
+    // This is a geometry sample, not a compositor or screen-paint measurement.
+    private static int CoverViewport(FrameworkElement element)
+    {
+        try
+        {
+            if (!element.IsLoaded || element.ActualWidth <= 0 || element.ActualHeight <= 0 || element.XamlRoot is not { } root) return 0;
+            var bounds = element.TransformToVisual(null).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+            bounds.Intersect(new Rect(0, 0, root.Size.Width, root.Size.Height));
+            for (DependencyObject? node = element; node is not null; node = VisualTreeHelper.GetParent(node))
+            {
+                if (node is not FrameworkElement ancestor) continue;
+                if (ancestor.Visibility != Visibility.Visible) return 1;
+                if (ancestor is ScrollView or ScrollViewer)
+                    bounds.Intersect(ancestor.TransformToVisual(null).TransformBounds(new Rect(0, 0, ancestor.ActualWidth, ancestor.ActualHeight)));
+            }
+            return bounds.Width > 1 && bounds.Height > 1 ? 2 : 1;
+        }
+        catch (Exception) { return 0; /* A detached visual has no sample. */ }
+    }
+
+    private void BindLibraryCover(Image image, string? artId, CancellationToken token, int traceCard)
+    {
+        var trace = traceCard != 0 ? LibraryArtworkTrace.Current : null;
+        if (string.IsNullOrWhiteSpace(artId)) { trace?.Record(ArtworkTraceEvent.CoverMissing, traceCard); return; }
+        if (client is not { } target) return;
+        WatchLibraryCoverViewport(image, trace, traceCard);
         var owner = connectionLease;
         CancellationTokenSource? lifetime = null;
         void Release()
@@ -136,9 +190,17 @@ public sealed partial class MainWindow
         {
             Release();
             if (closed || offlineSettings.Offline || token.IsCancellationRequested || !connectionGate.IsCurrent(owner)) return;
+            trace?.Record(ArtworkTraceEvent.CoverLoaded, traceCard);
             lifetime = CancellationTokenSource.CreateLinkedTokenSource(token, owner.Token);
-            await artwork.SetAsync(image, artId, target, lifetime.Token);
+            var active = lifetime;
+            await artwork.SetAsync(image, artId, target, lifetime.Token, traceCard);
+            if (trace is not null && ReferenceEquals(lifetime, active) && !active.IsCancellationRequested && image.Source is not null)
+                trace.Record(ArtworkTraceEvent.CoverDisplayReady, traceCard, CoverViewport(image));
         };
-        image.Unloaded += (_, _) => Release();
+        image.Unloaded += (_, _) =>
+        {
+            trace?.Record(ArtworkTraceEvent.CoverUnloaded, traceCard);
+            Release();
+        };
     }
 }

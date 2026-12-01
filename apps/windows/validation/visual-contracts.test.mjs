@@ -13,6 +13,7 @@ import './navigation-contracts.test.mjs';
 import './song-rating-wiring.test.mjs';
 import './song-rating-view.test.mjs';
 import './collection-artwork.test.mjs';
+import './library-artwork-trace.test.mjs';
 import './playlist-edit.test.mjs';
 import './playlist-deletion.test.mjs';
 import test from 'node:test';
@@ -121,7 +122,7 @@ test('library shelves use the shared ScrollView host and arrows without native h
 
 test('library song results are query-aware and keep the song search request', () => {
   assert.match(method('RenderBrowse'), /BrowsePolicy.ShowSection\(page, "songs", songs.Count, query\)/);
-  assert.match(method('LoadBrowseAsync'), /requestedPage is "library" or "songs".*SearchSongsAsync\(requestedQuery,/);
+  assert.match(method('LoadBrowseAsync'), /if \(requestedPage is "library" or "songs"\)\s*\{[^}]*SearchSongsAsync\(requestedQuery,/);
 });
 
 test('Library search song rows leave wheel input to the page without losing ListView activation', () => {

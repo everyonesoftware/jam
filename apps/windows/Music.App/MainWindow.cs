@@ -166,6 +166,8 @@ public sealed partial class MainWindow : Window
         if (NativeAcceptance.IsRequested) return;
 #endif
         // Cover cache initialization too; browsing must not cancel useful catalog work.
+        var trace = LibraryArtworkTrace.Current;
+        int startup = trace?.Begin(ArtworkTraceEvent.StartupStarted) ?? 0;
         long startupRevision = navigationRevision;
         var lease = connectGate.Begin();
         NavidromeClient? candidate = null;
@@ -181,6 +183,7 @@ public sealed partial class MainWindow : Window
             candidate = new NavidromeClient(profile, profiles.ReadPassword(profile));
             ActivateConnection(profile, candidate, [], []); candidate = null;
             await cacheInitialization;
+            trace?.Record(ArtworkTraceEvent.CacheReady, startup);
             if (closed || !connectGate.IsCurrent(lease)) return;
             RestorePlayback();
             await NavigateAsync("offline", remember: false, startupRevision: startupRevision);
@@ -190,7 +193,9 @@ public sealed partial class MainWindow : Window
             }
             var startupClient = client!;
             if (client is null) return;
+            trace?.Record(ArtworkTraceEvent.PingStarted, startup);
             await client.PingAsync(lease.Token);
+            trace?.Record(ArtworkTraceEvent.PingFinished, startup);
             long catalogRevision = playlistCatalogRevision;
             var data = await ReadLibraryAsync(startupClient, lease.Token);
             if (!connectGate.IsCurrent(lease) || closed) return;
@@ -206,6 +211,7 @@ public sealed partial class MainWindow : Window
         catch (OperationCanceledException) { }
         catch
         {
+            trace?.Record(ArtworkTraceEvent.StartupFailed, startup);
             if (connectGate.IsCurrent(lease) && !closed)
             {
                 if (client is not null && connection is not null)
@@ -216,22 +222,33 @@ public sealed partial class MainWindow : Window
                 else ShowError("Could not open the saved connection or local session store. Check Windows credentials.");
             }
         }
-        finally { candidate?.Dispose(); }
+        finally
+        {
+            candidate?.Dispose();
+            trace?.Record(ArtworkTraceEvent.StartupFinished, startup);
+        }
     }
 
     private static async Task<(IReadOnlyList<Album> Albums, IReadOnlyList<Playlist> Playlists)> ReadLibraryAsync(NavidromeClient target, CancellationToken token)
     {
+        var trace = LibraryArtworkTrace.Current;
+        int read = trace?.Begin(ArtworkTraceEvent.CatalogAlbumsStarted) ?? 0;
         var list = new List<Album>();
         var seen = new HashSet<string>();
         for (int offset = 0; ; offset += 100)
         {
             var batch = await target.GetAlbumsAsync(offset, 100, token);
+            trace?.Record(ArtworkTraceEvent.CatalogAlbumPageFinished, read, batch.Count);
             token.ThrowIfCancellationRequested();
             int added = 0;
             foreach (var album in batch) if (seen.Add(album.Id)) { list.Add(album); added++; }
             if (batch.Count < 100 || added == 0) break;
         }
-        return (list, await target.GetPlaylistsAsync(token));
+        trace?.Record(ArtworkTraceEvent.CatalogAlbumsFinished, read, list.Count);
+        trace?.Record(ArtworkTraceEvent.CatalogPlaylistsStarted, read);
+        var playlists = await target.GetPlaylistsAsync(token);
+        trace?.Record(ArtworkTraceEvent.CatalogPlaylistsFinished, read, playlists.Count);
+        return (list, playlists);
     }
 
     private async Task ConnectAsync()
@@ -427,6 +444,8 @@ public sealed partial class MainWindow : Window
     {
         if (client is null) return;
         if (offlineSettings.Offline || page == "offline") { RenderOfflineBrowse(); return; }
+        var trace = page == "library" ? LibraryArtworkTrace.Current : null;
+        int browse = trace?.Begin(ArtworkTraceEvent.BrowseStarted) ?? 0;
         browsePending = true;
         browseResultsVersion++;
         moreSongs = false;
@@ -442,18 +461,26 @@ public sealed partial class MainWindow : Window
             IReadOnlyList<Song> result = Array.Empty<Song>();
             if (!artistsLoaded && requestedPage is "library" or "artists")
             {
+                trace?.Record(ArtworkTraceEvent.ArtistIndexStarted, browse);
                 var index = await target.GetArtistsAsync(lease.Token);
+                trace?.Record(ArtworkTraceEvent.ArtistIndexFinished, browse, index.Count);
                 if (!browseGate.IsCurrent(lease) || closed || target != client) return;
                 artists = index; artistsLoaded = true;
             }
-            if (requestedPage is "library" or "songs") result = await target.SearchSongsAsync(requestedQuery, 0, 100, lease.Token);
+            if (requestedPage is "library" or "songs")
+            {
+                trace?.Record(ArtworkTraceEvent.SongSearchStarted, browse);
+                result = await target.SearchSongsAsync(requestedQuery, 0, 100, lease.Token);
+                trace?.Record(ArtworkTraceEvent.SongSearchFinished, browse, result.Count);
+            }
             if (!browseGate.IsCurrent(lease) || closed || target != client) return;
             songs = result.ToList(); songOffset = result.Count; moreSongs = result.Count == 100;
             RenderBrowse();
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) { trace?.Record(ArtworkTraceEvent.BrowseCanceled, browse); }
         catch
         {
+            trace?.Record(ArtworkTraceEvent.BrowseFailed, browse);
             if (browseGate.IsCurrent(lease) && target == client && !closed)
             {
                 songs.Clear(); moreSongs = false; RenderBrowse();
@@ -465,6 +492,7 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
+            trace?.Record(ArtworkTraceEvent.BrowseFinished, browse);
             if (browseGate.IsCurrent(lease) && !closed)
             {
                 browsePending = false;
@@ -477,6 +505,8 @@ public sealed partial class MainWindow : Window
     {
         if (client is null || page is "settings" or "detail") return;
         if (offlineSettings.Offline || page == "offline") { RenderOfflineBrowse(); return; }
+        var trace = page == "library" ? LibraryArtworkTrace.Current : null;
+        int render = trace?.Begin(ArtworkTraceEvent.RenderStarted) ?? 0;
         var artLease = artworkGate.Begin();
         var panel = ClearBrowseContent(); panel.Spacing = 24;
         bool Match(string text) => text.Contains(query, StringComparison.OrdinalIgnoreCase);
@@ -510,6 +540,7 @@ public sealed partial class MainWindow : Window
             panel.Children.Add(section);
         }
         if (panel.Children.Count == 0) panel.Children.Add(Text(string.IsNullOrEmpty(query) ? "No music found in this collection." : "No matching albums, playlists, artists, or songs.", 16, true));
+        trace?.Record(ArtworkTraceEvent.RenderFinished, render);
     }
 
     private StackPanel NewSection(string title, string target)
@@ -573,7 +604,8 @@ public sealed partial class MainWindow : Window
     }
     private FrameworkElement CardElement(Card card, string layout, CancellationToken token, Song? song = null, bool deferArtwork = false)
     {
-        if (card.Value is Artist artist) return ArtistCard(artist, layout, token);
+        int traceCard = deferArtwork ? TraceLibraryCard(card.Value) : 0;
+        if (card.Value is Artist artist) return ArtistCard(artist, layout, token, traceCard);
         var outer = new Grid { Tag = card.Value, Margin = new Thickness(0, 0, 12, 12), Padding = new Thickness(4), MinHeight = 60 };
         var art = new Image { Stretch = Stretch.UniformToFill, Width = layout == "grid" ? 156 : 48, Height = layout == "grid" ? 156 : 48 };
         var cover = new Border { Background = new SolidColorBrush(ColorHelper.FromArgb(255, 53, 66, 57)), CornerRadius = new CornerRadius(5), Child = art };
@@ -594,7 +626,7 @@ public sealed partial class MainWindow : Window
         if (card.Value is Playlist playlist && page == "playlists") AddPlaylistRowOverflow(outer, playlist, layout);
         else AddCollectionPlaylistAction(outer, card.Value);
         AutomationProperties.SetName(outer, card.Title + ", " + card.Subtitle);
-        if (deferArtwork) BindLibraryCover(art, card.ArtId, token);
+        if (deferArtwork) BindLibraryCover(art, card.ArtId, token, traceCard);
         else if (!offlineSettings.Offline) _ = artwork.SetAsync(art, card.ArtId, client!, token);
         return outer;
     }

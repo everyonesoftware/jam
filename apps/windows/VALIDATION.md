@@ -507,6 +507,37 @@ interaction or geometry. On a Windows machine:
   handlers and no empty-search Songs section.
 - [ ] Verify existing Offline & recent filtering/playback and native audio gates.
 
+### Capture Library artwork timings from the installed app
+
+Close Music first. From PowerShell, launch the installed copy with tracing for
+that process only (adjust `$music` if you installed to a custom folder):
+
+```powershell
+$music = Join-Path $env:LOCALAPPDATA 'MusicWindows\current\Music.exe'
+$env:MUSIC_LIBRARY_ARTWORK_TRACE = '1'
+try { Start-Process -FilePath $music }
+finally { Remove-Item Env:MUSIC_LIBRARY_ARTWORK_TRACE }
+```
+
+Wait for Library to finish loading without scrolling, then close Music and wait
+for it to exit. Share the `library-artwork-*.tsv` created by that launch from
+`%LOCALAPPDATA%\Music\Diagnostics` (`TraceFinished` marks a complete log). Ordinary
+launches do not trace. Nothing is uploaded automatically. The file contains the
+app version, relative milliseconds, fixed event names, generated correlation
+numbers, and counts or response sizes, not server addresses, credentials, search
+text, titles, media IDs, or exception strings. The capture is capped at 2,048
+diagnostic events per launch and notes truncation if that cap is reached.
+
+Use `RenderStarted`/`RenderFinished` and card creation and loading events to
+separate browse/catalog delay from card realization. In `CoverQueued`, `id` is
+the attempt number and `detail` is the generated card number; subsequent loader
+events use the attempt number. `CoverDownloadFinished` and `CoverDecodeFinished`
+mark task completion independently of the UI dispatcher; `CoverDownloadResumed`
+and `CoverAssigned` mark the UI continuation. `CoverViewportSample` and
+`CoverDisplayReady` are card events; `detail` is 0 when geometry is unknown, 1
+when outside the viewport, or 2 when intersecting it. Ready means the image or
+artist brush has been assigned, not confirmation of screen paint.
+
 
 ## Opt-in trimming experiment
 

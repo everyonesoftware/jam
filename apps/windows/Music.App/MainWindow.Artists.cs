@@ -113,12 +113,12 @@ public sealed partial class MainWindow
         };
     }
 
-    private FrameworkElement ArtistCard(Artist artist, string layout, CancellationToken token)
+    private FrameworkElement ArtistCard(Artist artist, string layout, CancellationToken token, int traceCard)
     {
         var panel = new StackPanel { Tag = artist, Spacing = 10, Margin = new Thickness(4, 4, 16, 12),
             Orientation = layout == "grid" ? Orientation.Vertical : Orientation.Horizontal };
         if (layout == "grid") panel.Width = 164;
-        panel.Children.Add(ArtistPortrait(artist, layout == "grid" ? 156 : 48, token));
+        panel.Children.Add(ArtistPortrait(artist, layout == "grid" ? 156 : 48, token, traceCard));
         var copy = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         copy.Children.Add(Text(artist.Name, 14)); copy.Children.Add(Text($"{artist.AlbumCount} albums", 12, true));
         panel.Children.Add(copy); AutomationProperties.SetName(panel, artist.Name + ", artist");
@@ -126,9 +126,12 @@ public sealed partial class MainWindow
         return panel;
     }
 
-    private FrameworkElement ArtistPortrait(Artist artist, double size, CancellationToken token)
+    private FrameworkElement ArtistPortrait(Artist artist, double size, CancellationToken token, int traceCard = 0)
     {
+        var trace = traceCard != 0 ? LibraryArtworkTrace.Current : null;
+        if (trace is not null && string.IsNullOrWhiteSpace(artist.CoverArtId)) trace.Record(ArtworkTraceEvent.CoverMissing, traceCard);
         var panel = new Grid { Width = size, Height = size };
+        WatchLibraryCoverViewport(panel, trace, traceCard);
         panel.Children.Add(new Ellipse { Fill = new SolidColorBrush(ColorHelper.FromArgb(255, 53, 66, 57)) });
         var placeholder = new SymbolIcon(Symbol.Contact) { Foreground = Muted, Width = size * .4, Height = size * .4 };
         AutomationProperties.SetName(placeholder, "Artist artwork unavailable");
@@ -142,12 +145,20 @@ public sealed partial class MainWindow
             cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, owner.Token);
             var active = cancellation;
             if (target is null || offlineSettings.Offline) return;
+            trace?.Record(ArtworkTraceEvent.CoverLoaded, traceCard);
             var image = new Image();
-            await artwork.SetAsync(image, artist.CoverArtId, target, active.Token);
+            await artwork.SetAsync(image, artist.CoverArtId, target, active.Token, traceCard);
             if (!active.IsCancellationRequested && target == client && connectionGate.IsCurrent(owner) && image.Source is not null)
+            {
                 portrait.Fill = new ImageBrush { ImageSource = image.Source, Stretch = Stretch.UniformToFill };
+                trace?.Record(ArtworkTraceEvent.CoverDisplayReady, traceCard, CoverViewport(panel));
+            }
         };
-        panel.Unloaded += (_, _) => { cancellation?.Cancel(); cancellation?.Dispose(); cancellation = null; portrait.Fill = null; };
+        panel.Unloaded += (_, _) =>
+        {
+            trace?.Record(ArtworkTraceEvent.CoverUnloaded, traceCard);
+            cancellation?.Cancel(); cancellation?.Dispose(); cancellation = null; portrait.Fill = null;
+        };
         return panel;
     }
 

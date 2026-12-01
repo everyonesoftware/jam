@@ -21,7 +21,7 @@ test('delayed real startup/navigation methods preserve user destination and Back
   mkdirSync(artifacts, { recursive: true });
   const dir = mkdtempSync(join(artifacts, 'startup-navigation-'));
   try {
-    const linked = ['NavigationHistory.cs', 'RequestGate.cs', 'BrowsePolicy.cs'].map(name =>
+    const linked = ['NavigationHistory.cs', 'RequestGate.cs', 'BrowsePolicy.cs', 'LibraryArtworkTrace.cs'].map(name =>
       `<Compile Include="${fileURLToPath(new URL(name, app))}" Link="${name}"/>`).join('');
     writeFileSync(join(dir, 'StartupChecks.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><NoWarn>CS0649;CS0414</NoWarn></PropertyGroup><ItemGroup>${linked}</ItemGroup></Project>`);
     const revisionField = navigation.split('\n').filter(line => /^\s*private long navigationRevision\b/.test(line)).join('\n');
