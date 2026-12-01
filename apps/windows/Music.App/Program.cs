@@ -51,6 +51,11 @@ public sealed partial class MusicApplication : Application, Microsoft.UI.Xaml.Ma
         window = new MainWindow();
         window.Activate();
 #if MUSIC_NATIVE_ACCEPTANCE
+        if (LibraryArtworkTiming.IsRequested)
+        {
+            window.DispatcherQueue.TryEnqueue(() => _ = window.RunLibraryArtworkTimingAsync());
+            return;
+        }
         if (NativeAcceptance.IsRequested)
         {
             window.DispatcherQueue.TryEnqueue(() => _ = window.RunNativeAcceptanceAsync());

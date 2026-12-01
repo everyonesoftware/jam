@@ -20,15 +20,27 @@ internal sealed class ArtworkLoader
     public async Task SetAsync(Image image, string? id, NavidromeClient client, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(id)) return;
+#if MUSIC_NATIVE_ACCEPTANCE
+        var timing = LibraryArtworkTiming.Active?.Begin(image);
+#endif
         try
         {
             await slots.WaitAsync(token);
+#if MUSIC_NATIVE_ACCEPTANCE
+            timing?.Mark("slot");
+#endif
             try
             {
                 token.ThrowIfCancellationRequested();
                 if (!cache.TryGetValue(id, out var bytes))
                 {
+#if MUSIC_NATIVE_ACCEPTANCE
+                    timing?.Mark("downloadStart");
+#endif
                     bytes = await client.GetCoverArtAsync(id, token);
+#if MUSIC_NATIVE_ACCEPTANCE
+                    timing?.Mark("downloadEnd");
+#endif
                     token.ThrowIfCancellationRequested();
                     if (bytes.Length == 0 || bytes.Length > MaximumImageBytes) return;
                     while (order.Count > 0 && (cache.Count >= 96 || cachedBytes + bytes.Length > MaximumCacheBytes))
@@ -40,6 +52,9 @@ internal sealed class ArtworkLoader
                     if (!cache.ContainsKey(id)) { cache[id] = bytes; order.Enqueue(id); cachedBytes += bytes.Length; }
                 }
                 token.ThrowIfCancellationRequested();
+#if MUSIC_NATIVE_ACCEPTANCE
+                timing?.Mark("decodeStart");
+#endif
                 using var stream = new InMemoryRandomAccessStream();
                 using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
                 { writer.WriteBytes(bytes); await writer.StoreAsync(); writer.DetachStream(); }
@@ -48,10 +63,18 @@ internal sealed class ArtworkLoader
                 await bitmap.SetSourceAsync(stream);
                 token.ThrowIfCancellationRequested();
                 image.Source = bitmap;
+#if MUSIC_NATIVE_ACCEPTANCE
+                timing?.Mark("sourceAssigned");
+#endif
             }
             finally { slots.Release(); }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException)
+        {
+#if MUSIC_NATIVE_ACCEPTANCE
+            timing?.Mark("canceled");
+#endif
+        }
         catch { /* A cover is optional. Never display or log transport exceptions. */ }
     }
 }

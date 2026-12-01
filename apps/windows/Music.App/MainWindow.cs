@@ -163,6 +163,7 @@ public sealed partial class MainWindow : Window
     private async Task InitializeAsync()
     {
 #if MUSIC_NATIVE_ACCEPTANCE
+        if (LibraryArtworkTiming.IsRequested) return;
         if (NativeAcceptance.IsRequested) return;
 #endif
         // Cover cache initialization too; browsing must not cancel useful catalog work.
@@ -576,6 +577,9 @@ public sealed partial class MainWindow : Window
         if (card.Value is Artist artist) return ArtistCard(artist, layout, token);
         var outer = new Grid { Tag = card.Value, Margin = new Thickness(0, 0, 12, 12), Padding = new Thickness(4), MinHeight = 60 };
         var art = new Image { Stretch = Stretch.UniformToFill, Width = layout == "grid" ? 156 : 48, Height = layout == "grid" ? 156 : 48 };
+#if MUSIC_NATIVE_ACCEPTANCE
+        LibraryArtworkTiming.Active?.Watch(art, card.ArtId);
+#endif
         var cover = new Border { Background = new SolidColorBrush(ColorHelper.FromArgb(255, 53, 66, 57)), CornerRadius = new CornerRadius(5), Child = art };
         var copy = new StackPanel { Spacing = 4 };
         copy.Children.Add(song is null ? CardTitle(card) : SongTitle(song, 14)); copy.Children.Add(Text(card.Subtitle, 12, true));
