@@ -6,6 +6,60 @@ namespace Music.Core.Tests;
 public sealed class PlaybackHistoryTests
 {
     [Fact]
+    public void Repeat_song_replays_the_current_occurrence_without_consuming_the_pending_queue()
+    {
+        var order = new PlaybackOrder(3, 0, false, false, new Random(1));
+        Assert.True(order.ShufflePending());
+        var pending = order.RemainingOrder.ToArray();
+        order.ConfigureRepeat(RepeatMode.Song);
+        order.MarkStarted();
+        Assert.Equal(0, order.CompleteCurrent());
+        Assert.Equal(pending, order.RemainingOrder);
+        Assert.Equal(pending, order.Upcoming(3));
+        Assert.Equal(0, Assert.Single(order.Played).Index);
+        order.MarkStarted();
+        Assert.Equal(pending[0], order.MoveNext());
+        Assert.Equal(new[] { 0, 0 }, order.Played.Select(visit => visit.Index));
+        Assert.Equal(pending.Skip(1), order.RemainingOrder);
+    }
+
+    [Theory]
+    [InlineData(RepeatMode.Song)]
+    [InlineData(RepeatMode.Off)]
+    public void Repeated_song_visits_do_not_change_previous_and_forward_navigation(RepeatMode modeAfterLoop)
+    {
+        var order = new PlaybackOrder(3, 0, false, false);
+        order.MarkStarted();
+        Assert.Equal(1, order.MoveNext());
+        order.ConfigureRepeat(RepeatMode.Song);
+        for (int visit = 0; visit < 2; visit++)
+        {
+            order.MarkStarted();
+            Assert.Equal(1, order.CompleteCurrent());
+        }
+        Assert.Equal(new[] { 0, 1, 1 }, order.Played.Select(visit => visit.Index));
+        order.ConfigureRepeat(modeAfterLoop);
+        Assert.Equal(0, order.MovePrevious());
+        Assert.Equal(1, order.MoveNext());
+        Assert.Equal(2, order.MoveNext());
+    }
+
+    [Fact]
+    public void Repeat_modes_can_replace_each_other_without_changing_manual_next()
+    {
+        var order = new PlaybackOrder(2, 1, false, false);
+        order.ConfigureRepeat(RepeatMode.Queue);
+        order.ConfigureRepeat(RepeatMode.Song);
+        Assert.Null(order.MoveNext());
+        Assert.Equal(1, order.CompleteCurrent());
+        order.ConfigureRepeat(RepeatMode.Off);
+        Assert.Null(order.CompleteCurrent());
+        order.ConfigureRepeat(RepeatMode.Song);
+        order.ConfigureRepeat(RepeatMode.Queue);
+        Assert.Equal(0, order.CompleteCurrent());
+    }
+
+    [Fact]
     public async Task Native_start_evidence_is_bound_to_source_and_visit_not_current_index()
     {
         var order = new PlaybackOrder(2, 0, false, true);

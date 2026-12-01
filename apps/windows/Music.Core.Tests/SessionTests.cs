@@ -12,6 +12,21 @@ public sealed class SessionTests : IDisposable
     public SessionTests() => Directory.CreateDirectory(directory);
     public void Dispose() => Directory.Delete(directory, true);
 
+    [Theory]
+    [InlineData(false, false, RepeatMode.Off, null)]
+    [InlineData(true, false, RepeatMode.Queue, 0)] // The legacy queue-repeat representation.
+    [InlineData(false, true, RepeatMode.Song, 1)]
+    public void Repeat_setting_survives_reopening_the_saved_queue(bool queue, bool song, RepeatMode mode, int? next)
+    {
+        var snapshot = new PlaybackSnapshot("home", new[] { Expected, Expected }, 1, 0, false, queue)
+            { RepeatSong = song, RemainingOrder = [] };
+        using (var store = new SessionStore(DatabasePath)) store.SavePlayback(snapshot);
+        using var reopened = new SessionStore(DatabasePath);
+        var saved = reopened.LoadPlayback("home")!;
+        Assert.Equal(mode, saved.RepeatSetting);
+        Assert.Equal(next, PlaybackOrder.Restore(saved).CompleteCurrent());
+    }
+
     [Fact]
     public void Removing_account_deletes_only_its_saved_queue()
     {

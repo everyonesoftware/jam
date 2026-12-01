@@ -227,7 +227,7 @@ public sealed partial class MainWindow
                 NativeRequire(checks, "duplicateQueue", queue.Select(s => s.Id).SequenceEqual(new[] { "native-song-a", "native-song-b", "native-song-a" }) && queueIndex == 2);
                 NativeRequire(checks, "pausedRestoration", player.PlaybackSession.PlaybackState != MediaPlaybackState.Playing && !player.AutoPlay);
                 NativeRequire(checks, "positionRestoration", Math.Abs((restoredPosition > 0 ? restoredPosition : player.PlaybackSession.Position.TotalSeconds) - NativeAcceptance.Position) < .5);
-                NativeRequire(checks, "transportRestoration", C<ToggleButton>("RepeatButton").IsChecked == true && C<ListView>("QueueList").SelectedItem is QueueEntry { Index: 2, Current: true } && playbackOrder?.Played.Count == 0);
+                NativeRequire(checks, "transportRestoration", C<ToggleButton>("RepeatQueueButton").IsChecked == true && C<ListView>("QueueList").SelectedItem is QueueEntry { Index: 2, Current: true } && playbackOrder?.Played.Count == 0);
                 NativeRequire(checks, "remainingOrderRestoration", playbackOrder!.RemainingOrder.SequenceEqual(new[] { 1, 0 }));
             }
             category = "native-controls";
@@ -310,10 +310,10 @@ public sealed partial class MainWindow
             if (stage == "seed")
             {
                 queue = new List<Song> { detailSongs[0], detailSongs[1], detailSongs[0] };
+                repeatMode = RepeatMode.Queue;
                 playbackOrder = PlaybackOrder.Restore(new PlaybackSnapshot(profile!.Id, queue, 2, NativeAcceptance.Position, false, true)
                     { RemainingOrder = new[] { 0, 1 } });
                 SelectTrack(2, false, NativeAcceptance.Position);
-                C<ToggleButton>("RepeatButton").IsChecked = true;
             }
             NativeCheckPlayerTitleLayout(checks);
             NativeInvoke("QueueButton");
@@ -324,6 +324,31 @@ public sealed partial class MainWindow
                 C<ListView>("QueueList").Items.OfType<QueueEntry>().Any(x => x.Current && x.Index == 2) &&
                 NativeTree(C<ListView>("QueueList")).OfType<TextBlock>().Any(t => t.Text == "Native fixture A"));
             var queueList = C<ListView>("QueueList");
+            ToggleButton? RealizedSongRepeat() => NativeTree(queueList).OfType<ToggleButton>()
+                .SingleOrDefault(b => AutomationProperties.GetName(b) == "Repeat song" && b.ActualWidth > 0);
+            await NativeAcceptance.WaitAsync(() => RealizedSongRepeat() is not null);
+            var songRepeat = RealizedSongRepeat()!;
+            var queueRepeat = C<ToggleButton>("RepeatQueueButton");
+            var queueClose = C<Button>("CloseQueueButton");
+            var nowHeading = NativeTree(queueList).OfType<TextBlock>().Single(t => t.Text == "Now playing");
+            var queueRepeatPoint = queueRepeat.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, 0));
+            var queueClosePoint = queueClose.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, 0));
+            var songRepeatPoint = songRepeat.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, songRepeat.ActualHeight / 2));
+            var nowHeadingPoint = nowHeading.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, nowHeading.ActualHeight / 2));
+            NativeRequire(checks, "repeatSplitPlacement", queueRepeatPoint.X + queueRepeat.ActualWidth <= queueClosePoint.X &&
+                Math.Abs(queueRepeatPoint.Y - queueClosePoint.Y) < 1 && songRepeatPoint.X > nowHeadingPoint.X &&
+                Math.Abs(songRepeatPoint.Y - nowHeadingPoint.Y) < 1);
+            var songToggle = (IToggleProvider)new ToggleButtonAutomationPeer(songRepeat).GetPattern(PatternInterface.Toggle);
+            var queueToggle = (IToggleProvider)new ToggleButtonAutomationPeer(queueRepeat).GetPattern(PatternInterface.Toggle);
+            songToggle.Toggle();
+            await NativeAcceptance.WaitAsync(() => RealizedSongRepeat()?.IsChecked == true && queueRepeat.IsChecked == false);
+            NativeRequire(checks, "repeatSongSelected", sessions.LoadPlayback(profile!.Id)?.RepeatSetting == RepeatMode.Song);
+            songToggle.Toggle();
+            await NativeAcceptance.WaitAsync(() => RealizedSongRepeat()?.IsChecked == false && queueRepeat.IsChecked == false);
+            NativeRequire(checks, "repeatDisabled", sessions.LoadPlayback(profile!.Id)?.RepeatSetting == RepeatMode.Off);
+            queueToggle.Toggle();
+            await NativeAcceptance.WaitAsync(() => RealizedSongRepeat()?.IsChecked == false && queueRepeat.IsChecked == true);
+            NativeRequire(checks, "repeatQueueSelected", sessions.LoadPlayback(profile!.Id)?.RepeatSetting == RepeatMode.Queue);
             var pendingRows = queueList.Items.OfType<QueueEntry>().Where(x => x.PendingOffset >= 0).ToArray();
             NativeRequire(checks, "pendingOccurrenceRows", pendingRows.Select(x => x.PendingOffset).SequenceEqual(Enumerable.Range(0, pendingRows.Length)) &&
                 pendingRows.Select(x => x.Index).SequenceEqual(playbackOrder!.RemainingOrder));
@@ -338,7 +363,7 @@ public sealed partial class MainWindow
             ((IInvokeProvider)new ButtonAutomationPeer(shuffle).GetPattern(PatternInterface.Invoke)).Invoke();
             await NativeAcceptance.WaitAsync(() => !pendingBefore.SequenceEqual(playbackOrder.RemainingOrder));
             NativeRequire(checks, "shuffleChangesOnlyPending", playbackOrder.RemainingOrder.Order().SequenceEqual(pendingBefore.Order()) &&
-                queueIndex == 2 && playbackOrder.Played.SequenceEqual(playedBefore) && !playIntended && C<ToggleButton>("RepeatButton").IsChecked == true);
+                queueIndex == 2 && playbackOrder.Played.SequenceEqual(playedBefore) && !playIntended && queueRepeat.IsChecked == true);
             NativeRequire(checks, "shufflePreservesSource", ReferenceEquals(sourceBefore, player.Source) && versionBefore == playbackVersion);
             root.UpdateLayout();
             await NativeAcceptance.WaitAsync(() => NativeTree(queueList).OfType<Expander>().Any());

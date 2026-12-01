@@ -543,9 +543,8 @@ public sealed partial class MainWindow
     private void EnsurePlaybackOrder()
     {
         if (queueIndex < 0) return;
-        bool repeat = C<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>("RepeatButton").IsChecked == true;
-        playbackOrder ??= new PlaybackOrder(queue.Count, queueIndex, false, repeat);
-        playbackOrder.Configure(false, repeat);
+        playbackOrder ??= new PlaybackOrder(queue.Count, queueIndex, false, repeatMode == RepeatMode.Queue);
+        playbackOrder.ConfigureRepeat(repeatMode);
         if (playbackOrder.Current != queueIndex) playbackOrder.Select(queueIndex);
     }
     private void HandoffCompletedSong(string songId, long version)

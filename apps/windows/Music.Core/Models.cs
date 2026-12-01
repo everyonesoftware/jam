@@ -3,8 +3,15 @@ namespace Music.Core;
 public sealed record ConnectionProfile(string Id, string Name, string ServerUrl, string Username);
 public sealed record Song(string Id, string Title, string Artist, string Album, string? CoverArtId, int DurationSeconds, int UserRating = 0);
 public sealed record Album(string Id, string Name, string Artist, string? CoverArtId, int SongCount, int Year);
+public enum RepeatMode { Off, Queue, Song }
 public sealed record PlaybackSnapshot(string ConnectionId, IReadOnlyList<Song> Queue, int Index, double PositionSeconds, bool Shuffle, bool Repeat)
 {
+    // Keep Repeat as the legacy queue-repeat flag. Older snapshots lack RepeatSong.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RepeatSong { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public RepeatMode RepeatSetting => Repeat ? RepeatMode.Queue : RepeatSong ? RepeatMode.Song : RepeatMode.Off;
+
     /// <summary>Null denotes a legacy ordered suffix. Shuffle is retained only for file compatibility.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<int>? RemainingOrder { get; init; }

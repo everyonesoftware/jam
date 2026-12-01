@@ -31,7 +31,7 @@ test('Up next owns a fenced native one-shot icon Button, never a global shuffle 
   assert.match(main, /entry.Heading == "Up next".*CreateUpNextHeading\(\)/);
   assert.match(main, /RemainingOrder = playbackOrder\?\.RemainingOrder/);
   assert.match(main, /playbackOrder = PlaybackOrder.Restore\(saved\)/);
-  assert.match(read('MainWindow.Offline.cs'), /new PlaybackOrder\(queue.Count, queueIndex, false, repeat\)/);
+  assert.match(read('MainWindow.Offline.cs'), /playbackOrder.ConfigureRepeat\(repeatMode\)/);
   assert.match(method('void RenderQueue()'), /else entries.Add\(new\(queue, Heading: "Up next"\)\)/);
   const constructor = main.slice(main.indexOf('public MainWindow()'), main.indexOf('private async Task InitializeAsync()'));
   assert.match(constructor, /RenderQueue\(\)/);
@@ -66,14 +66,13 @@ test('real queue click and source selection preserve the exact pending occurrenc
     writeFileSync(join(dir, 'Program.cs'), `
 using Music.Core;
 Harness.Run();
-class ToggleButton { public bool? IsChecked = true; }
 class Args { public object? ClickedItem; }
 class Harness {
     bool closed = false, accountChangePending = false;
     List<Song> queue = Enumerable.Range(0, 3).Select(i => new Song("duplicate", "Song", "Artist", "Album", null, 100)).ToList();
     int queueIndex; double restoredPosition;
     PlaybackOrder? playbackOrder;
-    T C<T>(string name) where T : new() => new T();
+    RepeatMode repeatMode = RepeatMode.Queue;
     ${entry}
     ${ensure}
     void Click(Args args) { ${click} }
@@ -193,7 +192,7 @@ test('Played uses a transparent left-chevron native Expander disclosure with rig
   assert.match(style, /x:Name="CollapseUp"/);
 });
 
-test('footer removes volume, keeps Play centered with Repeat right of Next, and aligns larger Queue in transport row', () => {
+test('footer removes volume and repeat while keeping Play and the Queue launcher aligned', () => {
   assert.doesNotMatch(shell, /VolumeSlider|E767|ShuffleButton/);
 
   assert.match(shell, /x:Name="QueueButton"[^>]*MinHeight="48"/);
@@ -203,8 +202,27 @@ test('footer removes volume, keeps Play centered with Repeat right of Next, and 
   assert.match(transport, /<Grid Grid.Column="2"[^>]*>\s*<Grid\.ColumnDefinitions>\s*<ColumnDefinition Width="Auto"\/><ColumnDefinition Width="\*"\/>[\s\S]*?<\/StackPanel>\s*<Button Grid.Column="1" x:Name="QueueButton"[^>]*HorizontalAlignment="Right"[^>]*VerticalAlignment="Center"/);
   assert.match(shell, /<Grid Grid.Row="1" x:Name="PlayerSeekRow"[\s\S]*?<Grid Grid.Column="1"[^>]*ColumnSpacing="8"[^>]*>[\s\S]*?x:Name="SeekSlider"/);
   assert.match(shell, /Grid.Column="1" x:Name="PlayButton"/);
-  assert.match(shell, /Grid.Column="2"[^>]*[\s\S]*x:Name="NextButton"[\s\S]*x:Name="RepeatButton"/);
+  assert.match(transport, /Grid.Column="2"[^>]*[\s\S]*x:Name="NextButton"/);
+  assert.doesNotMatch(transport, /RepeatButton|RepeatQueueButton|RepeatSongButton/);
   assert.doesNotMatch(read('MainWindow.PlayerControls.cs'), /VolumeSlider/);
+});
+
+test('repeat is split between the Queue header and the trailing edge of Now playing', () => {
+  const pane = shell.split('x:Name="QueuePane"')[1]?.split('</Border>')[0] ?? '';
+  assert.match(pane, /<ToggleButton[^>]*x:Name="RepeatQueueButton"[^>]*AutomationProperties.Name="Repeat queue"[^>]*\/>\s*<Button[^>]*x:Name="CloseQueueButton"/);
+  assert.match(main, /entry.Heading == "Now playing".*CreateNowPlayingHeading\(entry\)/);
+  const now = method('Grid CreateNowPlayingHeading(QueueEntry entry)');
+  assert.match(now, /SetName\(repeat, "Repeat song"\)/);
+  assert.match(now, /Grid.SetColumn\(repeat, 1\)/);
+});
+
+test('natural completion honors repeat song without intercepting manual Next', () => {
+  const mediaEnded = main.slice(main.indexOf('player.MediaEnded +='), main.indexOf('player.MediaFailed +='));
+  assert.match(mediaEnded, /endedVersion != playbackVersion/);
+  assert.match(mediaEnded, /AdvanceTo\(playbackOrder!\.CompleteCurrent\(\)\)/);
+  assert.match(method('void Step(int direction)'), /AdvanceTo\(playbackOrder!\.MoveNext\(\)\)/);
+  assert.match(main, /RepeatSong = repeatMode == RepeatMode.Song/);
+  assert.match(main, /repeatMode = saved.RepeatSetting/);
 });
 
 test('native acceptance checks the real shuffle action and materialized cold restoration without deleted controls', () => {

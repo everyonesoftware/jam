@@ -25,9 +25,9 @@ test('native compact entry points use the same account-bound rating path', () =>
   assert.match(main, /queue\.Select\(ApplyConfirmedRating\)/);
 });
 
-test('the player rating sits immediately to the right of Repeat in the transport row', () => {
+test('the player rating sits immediately to the right of Next in the transport row', () => {
   const transport = shell.match(/<StackPanel\b[^>]*Orientation="Horizontal"[^>]*>\s*<Button x:Name="NextButton"[\s\S]*?<\/StackPanel>/)?.[0] ?? '';
-  assert.match(transport, /<ToggleButton x:Name="RepeatButton"[^>]*\/>\s*<Button x:Name="PlayerRatingButton"[^>]*\/>/);
+  assert.match(transport, /<\/Button>\s*<Button x:Name="PlayerRatingButton"[^>]*\/>/);
   assert.match(transport, /x:Name="PlayerRatingButton"[^>]*\bWidth="40"[^>]*MinHeight="36"[^>]*VerticalAlignment="Center"[^>]*Visibility="Collapsed"/);
   assert.match(shell, /x:Name="PlayerTransportRow"[^>]*>\s*<Grid\.ColumnDefinitions>\s*<ColumnDefinition Width="\*"\/>\s*<ColumnDefinition Width="44"\/>\s*<ColumnDefinition Width="\*"\/>/);
 });

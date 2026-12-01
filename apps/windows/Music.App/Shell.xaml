@@ -317,7 +317,17 @@
       </Grid>
     </Grid>
     <Border Grid.Column="2" x:Name="QueuePane" Width="292" Visibility="Collapsed" BorderBrush="#39453d" BorderThickness="1,0,0,0" Background="#242c28" Padding="16">
-      <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><Grid Margin="0,0,0,12"><TextBlock Text="Queue" FontSize="20" FontWeight="SemiBold"/><Button x:Name="CloseQueueButton" Content="&#xE8BB;" Style="{StaticResource TransportButtonStyle}" HorizontalAlignment="Right" AutomationProperties.Name="Close queue"/></Grid><ListView Grid.Row="1" x:Name="QueueList" ItemTemplate="{StaticResource DetailRowTemplate}" SelectionMode="Single" IsItemClickEnabled="True"/></Grid>
+      <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <Grid Margin="0,0,0,12">
+          <TextBlock Text="Queue" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4">
+            <ToggleButton x:Name="RepeatQueueButton" Content="&#xE8EE;" Style="{StaticResource TransportToggleStyle}" IsEnabled="False" AutomationProperties.Name="Repeat queue" ToolTipService.ToolTip="Repeat queue"/>
+            <Button x:Name="CloseQueueButton" Content="&#xE8BB;" Style="{StaticResource TransportButtonStyle}" AutomationProperties.Name="Close queue"/>
+          </StackPanel>
+        </Grid>
+        <ListView Grid.Row="1" x:Name="QueueList" ItemTemplate="{StaticResource DetailRowTemplate}" SelectionMode="Single" IsItemClickEnabled="True"/>
+      </Grid>
     </Border>
   </Grid>
   <Border Grid.Row="2" Background="#242c28" BorderBrush="#39453d" BorderThickness="0,1,0,0" Padding="18,7,18,8">
@@ -356,7 +366,6 @@
             <Button x:Name="NextButton" Style="{StaticResource TransportButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="Next track">
               <PathIcon Width="16" Height="16" Data="M 0,0 L 12,8 L 0,16 Z M 14,0 L 16,0 L 16,16 Z"/>
             </Button>
-            <ToggleButton x:Name="RepeatButton" Content="&#xE8EE;" Style="{StaticResource TransportToggleStyle}" VerticalAlignment="Center" AutomationProperties.Name="Repeat queue"/>
             <Button x:Name="PlayerRatingButton" Width="40" MinHeight="36" Padding="4,0" VerticalAlignment="Center" Visibility="Collapsed" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Rate current song"/>
           </StackPanel>
           <Button Grid.Column="1" x:Name="QueueButton" MinHeight="48" MinWidth="48" HorizontalAlignment="Right" VerticalAlignment="Center" Background="Transparent" BorderThickness="0" Padding="12,8" AutomationProperties.Name="Queue"><StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE8FD;" FontSize="26" VerticalAlignment="Center"/><TextBlock Text="Queue" FontSize="18" VerticalAlignment="Center"/></StackPanel></Button>

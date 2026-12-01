@@ -24,6 +24,7 @@ public sealed class PlaybackOrder(int count, int current, bool shuffle, bool rep
     private long visitId;
     private int current = current;
     private bool repeat = repeat;
+    private bool repeatSong;
     private static List<int> InitialOrder(int count, int current, bool shuffle, Random random)
     {
         var order = (shuffle ? Enumerable.Range(0, count).Where(i => i != current) : Enumerable.Range(current + 1, Math.Max(0, count - current - 1))).ToList();
@@ -35,6 +36,7 @@ public sealed class PlaybackOrder(int count, int current, bool shuffle, bool rep
     {
         // Legacy Shuffle is deliberately ignored: reopening never re-enables a random mode.
         var order = new PlaybackOrder(snapshot.Queue.Count, snapshot.Index, false, snapshot.Repeat);
+        order.ConfigureRepeat(snapshot.RepeatSetting);
         if (snapshot.RemainingOrder is not null)
         {
             order.upcoming.Clear();
@@ -127,14 +129,19 @@ public sealed class PlaybackOrder(int count, int current, bool shuffle, bool rep
         return current;
     }
     public void Configure(bool shuffled, bool repeated)
+        => ConfigureRepeat(repeated ? RepeatMode.Queue : RepeatMode.Off);
+
+    public void ConfigureRepeat(RepeatMode mode)
     {
         // A materialized order is never a persistent shuffle mode.
+        bool repeated = mode == RepeatMode.Queue;
         if (repeat && !repeated)
         {
             var seen = new HashSet<int> { current };
             upcoming.RemoveAll(i => !seen.Add(i));
         }
         repeat = repeated;
+        repeatSong = mode == RepeatMode.Song;
     }
     /// <summary>Select the exact row in the materialized pending plan, including
     /// repeated occurrences of the current index. Unlike source handoff, this is a new visit.</summary>
@@ -183,5 +190,14 @@ public sealed class PlaybackOrder(int count, int current, bool shuffle, bool rep
         Depart(true);
         current = index; Ended = false;
         return index;
+    }
+
+    public int? CompleteCurrent()
+    {
+        if (Ended || count == 0) return null;
+        if (!repeatSong) return MoveNext();
+        // Count the loop in Played without adding another Previous stop or consuming Up next.
+        Depart(false);
+        return current;
     }
 }
