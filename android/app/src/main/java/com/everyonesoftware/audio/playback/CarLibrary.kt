@@ -11,6 +11,7 @@ import android.os.Bundle
 import com.everyonesoftware.audio.AudioGraph
 import com.everyonesoftware.audio.data.Credentials
 import com.everyonesoftware.audio.data.Album
+import com.everyonesoftware.audio.data.Artist
 import com.everyonesoftware.audio.data.ListeningSession
 import com.everyonesoftware.audio.data.Playlist
 import com.everyonesoftware.audio.data.Song
@@ -29,6 +30,8 @@ internal class CarLibrary(private val source: Source) {
         val offline: Boolean
         suspend fun playlists(credentials: Credentials, reconcileCounts: Boolean): List<Playlist>
         suspend fun albums(credentials: Credentials): List<Album> = emptyList()
+        suspend fun artists(credentials: Credentials): List<Artist>
+        suspend fun artistAlbums(credentials: Credentials, id: String): List<Album>
         suspend fun songs(credentials: Credentials, id: String, kind: String = "playlist"): List<Song>
         suspend fun playbackSongs(credentials: Credentials, id: String, kind: String = "playlist"): List<Song> = songs(credentials, id, kind)
     }
@@ -41,7 +44,8 @@ internal class CarLibrary(private val source: Source) {
     suspend fun children(parentId: String, page: Int = 0, pageSize: Int = Int.MAX_VALUE): List<MediaItem> {
         require(page >= 0 && pageSize > 0) { "Invalid library page." }
         source.bootstrap()
-        if (parentId == CarMediaIds.ROOT) return page(listOf(folder(CarMediaIds.PLAYLISTS, "Playlists"), folder(CarMediaIds.ALBUMS, "Albums"), folder(CarMediaIds.QUEUE, "Queue")), page, pageSize)
+        if (parentId == CarMediaIds.ROOT) return page(listOf(folder(CarMediaIds.PLAYLISTS, "Playlists"),
+            folder(CarMediaIds.ALBUMS, "Albums"), folder(CarMediaIds.ARTISTS, "Artists"), folder(CarMediaIds.QUEUE, "Queue")), page, pageSize)
         val credentials = credentials()
         if (parentId == CarMediaIds.PLAYLISTS) {
             val playlists = playlists(credentials, reconcileCounts = true)
@@ -59,7 +63,16 @@ internal class CarLibrary(private val source: Source) {
                 folder(CarMediaIds.upcoming(session.connectionId, session.queueId), "Up next")), page, pageSize)
         }
         if (parentId == CarMediaIds.ALBUMS) return page(albums(credentials), page, pageSize).map { albumItem(credentials, it) }
+        if (parentId == CarMediaIds.ARTISTS) return page(artists(credentials), page, pageSize).map { artistItem(credentials, it) }
         val id = requireNotNull(CarMediaIds.parse(parentId)) { "Refresh playlists and retry." }
+        if (id.kind == "artist") {
+            require(id.connection == credentials.connection.id) { "The music account changed. Refresh artists." }
+            if (source.offline) return emptyList()
+            val albums = source.artistAlbums(credentials, id.parent)
+            checkCurrent(credentials)
+            if (source.offline) return emptyList()
+            return page(albums, page, pageSize).map { albumItem(credentials, it, showSongCount = false) }
+        }
         if (id.kind in setOf("played", "upcoming")) {
             val saved = requireNotNull(source.session)
             require(id.connection == credentials.connection.id && saved.connectionId == id.connection && saved.queueId == id.parent) { "The queue changed. Reopen Queue." }
@@ -92,6 +105,7 @@ internal class CarLibrary(private val source: Source) {
             CarMediaIds.ROOT -> return root()
             CarMediaIds.PLAYLISTS -> return folder(mediaId, "Playlists")
             CarMediaIds.ALBUMS -> return folder(mediaId, "Albums")
+            CarMediaIds.ARTISTS -> return folder(mediaId, "Artists")
             CarMediaIds.QUEUE -> return folder(mediaId, "Queue")
         }
         val id = requireNotNull(CarMediaIds.parse(mediaId)) { "Refresh playlists and retry." }
@@ -106,6 +120,10 @@ internal class CarLibrary(private val source: Source) {
             "album" -> {
                 val album = requireNotNull(albums(credentials).firstOrNull { it.id == id.parent }) { "This album is unavailable. Refresh albums." }
                 albumItem(credentials, album)
+            }
+            "artist" -> {
+                val artist = requireNotNull(artists(credentials).firstOrNull { it.id == id.parent }) { "This artist is unavailable. Refresh artists." }
+                artistItem(credentials, artist)
             }
             "playlist" -> {
                 val playlist = playlists(credentials).firstOrNull { it.id == id.parent }
@@ -220,6 +238,13 @@ internal class CarLibrary(private val source: Source) {
         return result
     }
 
+    private suspend fun artists(credentials: Credentials): List<Artist> {
+        if (source.offline) return emptyList()
+        val result = source.artists(credentials)
+        checkCurrent(credentials)
+        return if (source.offline) emptyList() else result
+    }
+
     private class GraphSource(private val graph: AudioGraph) : Source {
         override suspend fun bootstrap() = graph.bootstrap()
         override fun artworkUri(credentials: Credentials, coverArtId: String?): String? = graph.browseArtwork.register(credentials, coverArtId)
@@ -243,6 +268,10 @@ internal class CarLibrary(private val source: Source) {
             }
             return graph.clientFor(credentials).albums()
         }
+
+        override suspend fun artists(credentials: Credentials): List<Artist> = graph.clientFor(credentials).artists()
+
+        override suspend fun artistAlbums(credentials: Credentials, id: String): List<Album> = graph.clientFor(credentials).artistAlbums(id)
 
         override suspend fun songs(credentials: Credentials, id: String, kind: String): List<Song> {
             if (offline) {
@@ -273,11 +302,18 @@ internal class CarLibrary(private val source: Source) {
     private fun browseSong(credentials: Credentials, id: String, song: Song): MediaItem =
         songItem(id, song, song.coverArtId?.let { source.artworkUri(credentials, it) })
 
-    private fun albumItem(credentials: Credentials, album: Album): MediaItem = MediaItem.Builder()
+    private fun albumItem(credentials: Credentials, album: Album, showSongCount: Boolean = true): MediaItem = MediaItem.Builder()
         .setMediaId(CarMediaIds.album(credentials.connection.id, album.id))
-        .setMediaMetadata(MediaMetadata.Builder().setTitle(album.name).setSubtitle("${album.artist} · ${album.songCount} songs")
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(album.name)
+            .setSubtitle(if (showSongCount) "${album.artist} · ${album.songCount} songs" else album.artist)
             .setExtras(collectionStyle())
             .setArtworkUri(source.artworkUri(credentials, album.coverArtId)?.let(Uri::parse))
+            .setIsBrowsable(true).setIsPlayable(false).build()).build()
+
+    private fun artistItem(credentials: Credentials, artist: Artist): MediaItem = MediaItem.Builder()
+        .setMediaId(CarMediaIds.artist(credentials.connection.id, artist.id))
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(artist.name)
+            .setArtworkUri(source.artworkUri(credentials, artist.coverArtId)?.let(Uri::parse))
             .setIsBrowsable(true).setIsPlayable(false).build()).build()
 
     private fun playlistItem(credentials: Credentials, playlist: Playlist): MediaItem = MediaItem.Builder()

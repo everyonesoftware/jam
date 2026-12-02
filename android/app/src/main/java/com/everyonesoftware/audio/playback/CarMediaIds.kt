@@ -7,11 +7,13 @@ internal object CarMediaIds {
     const val ROOT = "audio:root"
     const val PLAYLISTS = "audio:playlists"
     const val ALBUMS = "audio:albums"
+    const val ARTISTS = "audio:artists"
     const val QUEUE = "audio:queue"
     data class Item(val kind: String, val connection: String, val parent: String, val index: Int? = null, val song: String? = null)
 
     fun playlist(connection: String, playlist: String) = encode("playlist", connection, playlist)
     fun album(connection: String, album: String) = encode("album", connection, album)
+    fun artist(connection: String, artist: String) = encode("artist", connection, artist)
     fun albumPlay(connection: String, album: String) = encode("albumplay", connection, album)
     fun albumShuffle(connection: String, album: String) = encode("albumshuffle", connection, album)
     fun albumTrack(connection: String, album: String, index: Int, song: String) = encode("albumtrack", connection, album) + ":$index:" + part(song)
@@ -28,7 +30,7 @@ internal object CarMediaIds {
         val bits = id.split(':')
         require(bits.size in 4..6 && bits[0] == "audio")
         val kind = bits[1]
-        val expectedSize = when (kind) { "played", "upcoming", "playlist", "album", "play", "shuffle", "albumplay", "albumshuffle" -> 4; "queued" -> 5; "history", "track", "albumtrack" -> 6; else -> error("Unknown media ID") }
+        val expectedSize = when (kind) { "played", "upcoming", "playlist", "album", "artist", "play", "shuffle", "albumplay", "albumshuffle" -> 4; "queued" -> 5; "history", "track", "albumtrack" -> 6; else -> error("Unknown media ID") }
         require(bits.size == expectedSize)
         val index = if (bits.size >= 5) bits[4].toInt().also { require(it >= 0 && it.toString() == bits[4]) } else null
         val song = if (bits.size == 6) unpart(bits[5]) else null

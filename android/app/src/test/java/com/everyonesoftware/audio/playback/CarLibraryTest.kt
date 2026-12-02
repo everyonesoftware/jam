@@ -18,12 +18,15 @@ class CarLibraryTest {
         var afterSongs: () -> Unit = {}
         var beforeSongs: suspend () -> Unit = {}
         var afterAlbums: () -> Unit = {}
+        var afterArtists: () -> Unit = {}
+        var afterArtistAlbums: () -> Unit = {}
         var complete = true
         val artworkRequests = mutableListOf<String?>()
         val artwork = BrowseArtworkRegistry("app.artwork") { credentials }
         val artworkUris = mutableListOf<String>()
         var listedPlaylists = listOf(Playlist("p", "Playlist", 3, "playlist-cover"))
         var listedAlbums = listOf(Album("a", "Album", "Artist", coverArtId = "album-cover", songCount = 3))
+        var listedArtists = listOf(Artist("artist/1:ä", "Artist", "artist-cover", 1))
         var tracks = listOf(Song("one", "One", "Artist"), Song("two", "Two", "Artist"), Song("one", "One", "Artist"))
         override suspend fun bootstrap() = Unit
         override suspend fun playlists(credentials: Credentials, reconcileCounts: Boolean): List<Playlist> {
@@ -32,6 +35,17 @@ class CarLibraryTest {
         }
         override suspend fun albums(credentials: Credentials): List<Album> {
             afterAlbums()
+            return listedAlbums
+        }
+        override suspend fun artists(credentials: Credentials): List<Artist> {
+            reads++
+            afterArtists()
+            return listedArtists
+        }
+        override suspend fun artistAlbums(credentials: Credentials, id: String): List<Album> {
+            reads++
+            require(listedArtists.any { it.id == id })
+            afterArtistAlbums()
             return listedAlbums
         }
         override suspend fun songs(credentials: Credentials, id: String, kind: String): List<Song> {
@@ -367,10 +381,57 @@ class CarLibraryTest {
         try { library.resolve(CarMediaIds.playlist("c", "p"), CarLibrary.PLAY_COLLECTION); fail("accepted removed collection") } catch (_: IllegalArgumentException) { }
     }
 
-    @Test fun rootHasPlaylistsAlbumsQueueWithoutReadingAccountOrChangingPlayback() = runTest {
+    @Test fun artistPagesRegisterOnlyVisibleArtworkAndReuseAlbumIds() = runTest {
+        val source = Source().apply { listedArtists += Artist("other", "Other artist", "other-cover") }
+        val library = CarLibrary(source)
+        val artist = library.children(CarMediaIds.ARTISTS, 0, 1).single()
+        assertEquals(listOf("artist-cover"), source.artworkRequests)
+        assertEquals("artist/1:ä", CarMediaIds.parse(artist.mediaId)?.parent)
+        val album = library.children(artist.mediaId, 0, 1).single()
+        assertEquals(CarMediaIds.album("c", "a"), album.mediaId)
+        assertEquals("Artist", album.mediaMetadata.subtitle)
+        assertEquals(listOf("artist-cover", "album-cover"), source.artworkRequests)
+        assertNull(source.session)
+        try { library.resolve(artist.mediaId); fail("artist folder accepted as playable") } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun artistBrowsingSkipsOfflineReadsAndRejectsResultsAfterAccountChange() = runTest {
+        val source = Source().apply { offline = true }
+        val library = CarLibrary(source)
+        val artist = CarMediaIds.artist("c", source.listedArtists.single().id)
+        assertTrue(library.children(CarMediaIds.ARTISTS).isEmpty())
+        assertTrue(library.children(artist).isEmpty())
+        assertEquals(0, source.reads)
+
+        source.offline = false
+        try { library.children(CarMediaIds.artist("old", "a")); fail("accepted stale artist ID") } catch (_: IllegalArgumentException) { }
+        assertEquals(0, source.reads)
+        source.afterArtistAlbums = { source.credentials = null }
+        try { library.children(artist); fail("published old account's albums") } catch (_: IllegalArgumentException) { }
+        assertEquals(1, source.reads)
+        assertTrue(source.artworkRequests.isEmpty())
+    }
+
+    @Test fun artistBrowsingDiscardsResponseWhenOfflineModeIsEnabledDuringRead() = runTest {
+        val source = Source()
+        val library = CarLibrary(source)
+        source.afterArtists = { source.offline = true }
+        assertTrue(library.children(CarMediaIds.ARTISTS).isEmpty())
+        source.offline = false
+        source.afterArtistAlbums = { source.offline = true }
+        assertTrue(library.children(CarMediaIds.artist("c", source.listedArtists.single().id)).isEmpty())
+        assertEquals(2, source.reads)
+        assertTrue(source.artworkRequests.isEmpty())
+    }
+
+    @Test fun rootIncludesArtistsBeforeQueueWithoutReadingAccountOrChangingPlayback() = runTest {
         val source = Source().apply { credentials = null }
         val library = CarLibrary(source)
-        assertEquals(listOf("Playlists", "Albums", "Queue"), library.children(CarMediaIds.ROOT).map { it.mediaMetadata.title.toString() })
+        val folders = library.children(CarMediaIds.ROOT)
+        assertEquals(listOf("Playlists", "Albums", "Artists", "Queue"), folders.map { it.mediaMetadata.title.toString() })
+        assertEquals(folders[2].mediaId, library.item(folders[2].mediaId).mediaId)
+        assertEquals(true, folders[2].mediaMetadata.isBrowsable)
+        assertEquals(false, folders[2].mediaMetadata.isPlayable)
         assertEquals(0, source.reads)
         assertNull(source.session)
     }

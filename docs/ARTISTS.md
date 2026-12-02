@@ -22,7 +22,7 @@ Artist identity comes from the configured server's ID3-tag artist index (`getArt
 
 Artist retrieval, detail publication and playback must remain bound to the active account and selected artist. A delayed response after navigation or account replacement must not revive an abandoned page or start playback. Loading, failed, empty and offline states must be explicit; unknown song counts must not be shown as complete totals.
 
-Existing playlist/album downloads, offline collection playback and the Android Auto root are outside this feature's expansion scope.
+Android Auto lists Artists between Albums and Queue. Open an artist to browse its albums and use each album's existing playback actions. The car artist index is online-only; offline collection playback and downloads are unchanged.
 
 ## Design and verification
 

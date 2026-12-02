@@ -26,7 +26,7 @@ Library includes Artists after Playlists and Albums, an all-artists list with it
 
 Artist details use native circular artwork (or a native person placeholder), a centered name/count summary, and centered icon-only **Play → Shuffle** controls. Play starts a fresh ordered queue; each Shuffle immediately starts a fresh shuffled whole-artist queue. Albums and All songs share the fully loaded snapshot. Selecting a song starts the complete ordered artist queue at that occurrence, including earlier tracks for Previous. Album Back returns to the artist; artist Back returns to the original Library, Search or all-artists page. There is no artist download action or saved-playlist creation. Offline artist browsing/playback is explicitly unavailable; existing downloaded album/song playback remains under Saved music.
 
-The source type `artist` uses the existing persisted listening session and PlaybackService/Media3 controller. Controller availability, captured account/detail ownership and previous queue identity are checked before replacement. Android Auto's root remains **Playlists / Albums / Queue**; artist expansion and voice artist resolution are not included.
+The source type `artist` uses the existing persisted listening session and PlaybackService/Media3 controller. Controller availability, captured account/detail ownership and previous queue identity are checked before replacement. Android Auto supports browsing artist albums; whole-artist playback and artist voice requests remain outside its scope.
 
 Focused native verification, after installing both APKs on an explicitly owned emulator:
 
@@ -72,7 +72,7 @@ Validation separates real framework route reporting/permission updates on an emu
 
 ## Android Auto: first integration, not yet host-validated
 
-The manifest declares media support, and the existing `MediaLibraryService` serves **Playlists / Albums / Queue**, in that order. Android Auto supplies the actual browsing and playback UI; this is not a custom car activity or the HTML mockup embedded in a WebView.
+The manifest declares media support, and the existing `MediaLibraryService` serves **Playlists / Albums / Artists / Queue**, in that order. Android Auto supplies the actual browsing and playback UI; this is not a custom car activity or the HTML mockup embedded in a WebView. Artists opens the server's artist index and then the selected artist's albums without loading their tracks until an album is opened. Browsing does not change playback. The artist index is online-only; downloaded albums remain available under Albums.
 
 - Playlist and album catalog rows are **browsable, not playable**, with no custom Play/Shuffle supported commands or advertised media-item command buttons. Opening a collection awaits its contents without changing playback. Contents starts with two ordinary playable **Play**, then **Shuffle play** action items, followed by every ordered song occurrence. Each action creates a fresh complete ordered or shuffled queue at the beginning. Choosing a song starts the complete ordered collection at that exact occurrence, retaining earlier songs for Previous. Duplicate songs have distinct occurrence IDs. Empty collections cannot start playback; missing/failed collections return safe errors rather than replacing the current queue.
 - List-style hints request list rendering for contents/action items. Collection metadata supplies the actual playlist/album title, song count and real collection artwork when available. Android Auto owns the contents header, artwork placement, action presentation, Back and Now Playing controls. Native media browsing cannot reproduce the illustrative HTML's top-right pills or dictate pixel placement; no car Activity, WebView or mockup SVG/sample art is shipped. Exact host placement/navigation still needs DHU or vehicle validation.
@@ -94,13 +94,13 @@ Implementation follows the pinned Media3 1.8.0 APIs. References: [Serve content]
 
 ### Personal sideload / vehicle trial
 
-Android Auto can show generic media controls for phone playback without recognizing Music as a browsable car app. A generic media card or an "opened on phone" message does not by itself identify the cause. This build already exports a native media browser with Playlists, Albums and Queue; it does not need to display the phone activity to browse or play music.
+Android Auto can show generic media controls for phone playback without recognizing Music as a browsable car app. A generic media card or an "opened on phone" message does not by itself identify the cause. Music exports a native media browser and does not need to display the phone activity to browse or play music.
 
 For a GitHub/manual APK install, check Android Auto's **own** developer setting, **Unknown sources**. Google's [real-vehicle testing guide](https://developer.android.com/training/cars/testing#unknown-sources) documents this opt-in for sideloaded media apps; signing an APK alone does not make its installation source trusted. This setting is distinct from Android's permission to install APKs:
 
 1. While parked, open Android Auto settings on the phone, expand the Version information near the bottom, and tap the version/permission information ten times. Accept the development-settings prompt.
 2. Open the overflow menu → Developer settings → Unknown sources. This allows other sideloaded compatible media apps too; enable it only if you accept that broader scope.
-3. Reconnect Android Auto and check whether Music is available in its launcher/customize-launcher list. Open **Music**, not the generic fallback media shortcut, and verify Playlists / Albums / Queue browsing, the separate Play and Shuffle play actions, queue occurrence selection and previous/next controls.
+3. Reconnect Android Auto and check whether Music is available in its launcher/customize-launcher list. Open **Music**, not the generic fallback media shortcut, and verify Playlists / Albums / Artists / Queue browsing, the separate Play and Shuffle play actions, queue occurrence selection and previous/next controls.
 
 If Music still opens only on the phone, collect the installed Music version, Android Auto version and service connection logs before changing controller authorization. Do not bypass UID/trust checks or pretend to be installed by Google Play. A trusted Play testing distribution is an alternative to the developer opt-in. Actual host rendering/recognition still requires a DHU or vehicle retest after updating the APK.
 

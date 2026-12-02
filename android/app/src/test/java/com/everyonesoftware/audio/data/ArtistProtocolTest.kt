@@ -7,6 +7,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ArtistProtocolTest {
+    @Test fun artistAlbumBrowsingToleratesOptionalMetadataWithoutFetchingTracks() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(ok(""""artist":{"id":"a","name":"Artist","albumCount":2,"album":[{"id":"b","name":"B","year":"unknown","songCount":"unknown"},{"id":"c","name":"C"}]}"""))
+            val albums = client(server).artistAlbums("a")
+            assertEquals(listOf("b", "c"), albums.map { it.id })
+            assertEquals(1, server.requestCount)
+            val url = server.takeRequest().requestUrl!!
+            assertEquals("/music/rest/getArtist.view", url.encodedPath)
+            assertEquals("a", url.queryParameter("id"))
+        }
+    }
+
     @Test fun explicitNullCountsAreInvalidRatherThanOmitted() = runBlocking {
         for (body in listOf(
             "\"artist\":{\"id\":\"a\",\"name\":\"Artist\",\"albumCount\":null}",

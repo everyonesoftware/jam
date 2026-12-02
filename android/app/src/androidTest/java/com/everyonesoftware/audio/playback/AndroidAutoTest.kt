@@ -106,6 +106,9 @@ class AndroidAutoTest {
                         ok("\"playlists\":{\"playlist\":[{\"id\":\"p/with:punctuation\",\"name\":\"Drive fixture\",\"songCount\":3,\"coverArt\":\"playlist-cover\"}$extra]}")
                     }
                     "getPlaylist.view" -> ok("\"playlist\":{\"entry\":[${fixtureSongs.take(fixtureCount).joinToString(",") { "{\"id\":\"${it.id}\",\"title\":\"${it.title}\",\"artist\":\"Fixture artist\",\"duration\":300,\"coverArt\":\"${it.coverArtId}\"}" }}]}")
+                    "getArtists.view" -> ok(""""artists":{"index":[{"artist":[{"id":"artist/fixture:1","name":"Fixture artist","albumCount":1,"coverArt":"artist-cover"}]}]}""")
+                    "getArtist.view" -> if (url.queryParameter("id") != "artist/fixture:1") MockResponse().setResponseCode(404)
+                    else ok(""""artist":{"id":"artist/fixture:1","name":"Fixture artist","albumCount":1,"album":[{"id":"album-fixture","name":"Album fixture","artist":"Fixture artist","songCount":3,"coverArt":"album-cover"}]}""")
                     "getAlbumList2.view" -> {
                         val offset = url.queryParameter("offset")?.toIntOrNull() ?: 0
                         val size = url.queryParameter("size")?.toIntOrNull() ?: 100
@@ -352,7 +355,7 @@ class AndroidAutoTest {
     @Test fun browseCollectionsAndContentsWithoutReplacingTheSavedQueue() {
         val saved = graph.session.value!!
         val folders = children(root().mediaId)
-        assertEquals(listOf("Playlists", "Albums", "Queue"), folders.map { it.mediaMetadata.title.toString() })
+        assertEquals(listOf("Playlists", "Albums", "Artists", "Queue"), folders.map { it.mediaMetadata.title.toString() })
         for (title in listOf("Playlists", "Albums")) {
             val folder = folders.single { it.mediaMetadata.title == title }
             val items = children(folder.mediaId)
@@ -374,6 +377,38 @@ class AndroidAutoTest {
         assertEquals(saved.queueId, graph.session.value!!.queueId)
         assertEquals(saved.queue, graph.session.value!!.queue)
         assertFalse(onMain { browser.playWhenReady })
+    }
+
+    @Test fun browseArtistAlbumsThenPlayAnAlbumOccurrence() {
+        val saved = graph.session.value!!
+        val artists = children(root().mediaId).single { it.mediaMetadata.title == "Artists" }
+        val artist = children(artists.mediaId, 0, 1).single()
+        assertEquals("Fixture artist", artist.mediaMetadata.title.toString())
+        assertEquals(true, artist.mediaMetadata.isBrowsable)
+        assertEquals(false, artist.mediaMetadata.isPlayable)
+        assertTrue(artist.mediaMetadata.supportedCommands.isEmpty())
+        assertEquals("content", artist.mediaMetadata.artworkUri?.scheme)
+        assertEquals(artist, onMain { browser.getItem(artist.mediaId) }.get(15, TimeUnit.SECONDS).value)
+        assertTrue(children(artists.mediaId, 1, 1).isEmpty())
+
+        val album = children(artist.mediaId).single()
+        assertEquals("Album fixture", album.mediaMetadata.title.toString())
+        assertEquals(saved.queueId, graph.session.value!!.queueId)
+        assertFalse(onMain { browser.playWhenReady })
+        val requests = generateSequence { server.takeRequest(0, TimeUnit.MILLISECONDS) }
+            .map { it.requestUrl!!.encodedPath.substringAfterLast('/') }.toList()
+        assertTrue(requests.containsAll(listOf("getArtists.view", "getArtist.view")))
+        assertFalse(requests.contains("getAlbum.view"))
+        assertFalse(requests.contains("getAlbumList2.view"))
+
+        val contents = children(album.mediaId)
+        assertEquals(listOf("Play", "Shuffle play") + fixtureSongs.map { it.title }, contents.map { it.mediaMetadata.title.toString() })
+        assertEquals(saved.queueId, graph.session.value!!.queueId)
+        onMain { browser.setMediaItem(contents.last()); browser.prepare(); browser.play() }
+        until { graph.playback.value.playing && onMain { browser.mediaItemCount == 3 && browser.currentMediaItemIndex == 2 } }
+        assertEquals("album", graph.session.value!!.sourceType)
+        assertNotEquals(saved.queueId, graph.session.value!!.queueId)
+        assertEquals(fixtureSongs.map { it.id }, graph.session.value!!.queue.map { it.id })
     }
 
     @Test fun shuffleSelectionStartsSharedPlaybackAndPreservesDuplicateOccurrences() {

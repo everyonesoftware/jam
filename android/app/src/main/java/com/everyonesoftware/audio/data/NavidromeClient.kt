@@ -44,11 +44,24 @@ class NavidromeClient(
     }
     private fun parseArtist(value: JsonObject, albumCount: Int = value.number("albumCount")) =
         Artist(value.required("id"), value.required("name"), value.text("coverArt"), albumCount)
+
+    /** A browse-only read: do not fetch every album's tracks just to show its row. */
+    internal suspend fun artistAlbums(id: String): List<Album> {
+        val result = readArtist(id)
+        val albums = result.items("album").map(::parseArtistAlbumSummary)
+        result.validateCount("albumCount", albums.size)
+        if (albums.distinctBy { it.id }.size != albums.size) throw invalidResponse()
+        return albums
+    }
+
+    private suspend fun readArtist(id: String): JsonObject = api("getArtist", "id" to id).obj("artist").also {
+        if (it.required("id") != id) throw invalidResponse()
+    }
+
     /** Retain valid album metadata and confirmed occurrences, but never certify a partial queue. */
     suspend fun artist(id: String): ArtistContents {
-        val result = api("getArtist", "id" to id).obj("artist")
+        val result = readArtist(id)
         val artist = parseArtist(result, albumCount = 0)
-        if (artist.id != id) throw invalidResponse()
         val listed = result["album"]
         val summaries = listed as? JsonArray ?: JsonArray(emptyList())
         var complete = (listed == null || listed == JsonNull || listed is JsonArray) &&
