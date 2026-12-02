@@ -16,6 +16,7 @@ public sealed class SessionTests : IDisposable
     [InlineData(false, false, RepeatMode.Off, null)]
     [InlineData(true, false, RepeatMode.Queue, 0)] // The legacy queue-repeat representation.
     [InlineData(false, true, RepeatMode.Song, 1)]
+    [InlineData(true, true, RepeatMode.Queue | RepeatMode.Song, 1)]
     public void Repeat_setting_survives_reopening_the_saved_queue(bool queue, bool song, RepeatMode mode, int? next)
     {
         var snapshot = new PlaybackSnapshot("home", new[] { Expected, Expected }, 1, 0, false, queue)
@@ -23,8 +24,16 @@ public sealed class SessionTests : IDisposable
         using (var store = new SessionStore(DatabasePath)) store.SavePlayback(snapshot);
         using var reopened = new SessionStore(DatabasePath);
         var saved = reopened.LoadPlayback("home")!;
+        Assert.Equal(queue, saved.Repeat);
+        Assert.Equal(song, saved.RepeatSong);
         Assert.Equal(mode, saved.RepeatSetting);
-        Assert.Equal(next, PlaybackOrder.Restore(saved).CompleteCurrent());
+        var restored = PlaybackOrder.Restore(saved);
+        Assert.Equal(next, restored.CompleteCurrent());
+        if (queue && song)
+        {
+            restored.ConfigureRepeat(RepeatMode.Queue);
+            Assert.Equal(0, restored.CompleteCurrent());
+        }
     }
 
     [Fact]

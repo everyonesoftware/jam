@@ -1254,7 +1254,7 @@ public sealed partial class MainWindow : Window
         heading.Children.Add(title);
         var repeat = new ToggleButton { Content = ((char)Symbol.RepeatOne).ToString(),
             Style = (Style)root.Resources["TransportToggleStyle"], VerticalAlignment = VerticalAlignment.Center,
-            IsChecked = repeatMode == RepeatMode.Song, IsEnabled = CanChangeRepeat };
+            IsChecked = repeatMode.HasFlag(RepeatMode.Song), IsEnabled = CanChangeRepeat };
         AutomationProperties.SetName(repeat, "Repeat song");
         ToolTipService.SetToolTip(repeat, "Repeat song");
         repeatSongControl = new(repeat);
@@ -1273,7 +1273,7 @@ public sealed partial class MainWindow : Window
             if (scope == RepeatMode.Song && (repeatSongControl?.TryGetTarget(out var current) != true ||
                 current != toggle || playbackOrder?.Ended == true)) return;
             if (!CanChangeRepeat) { UpdateRepeatControls(); return; }
-            var next = toggle.IsChecked == true ? scope : repeatMode == scope ? RepeatMode.Off : repeatMode;
+            var next = toggle.IsChecked == true ? repeatMode | scope : repeatMode & ~scope;
             if (next == repeatMode) return;
             repeatMode = next;
             SavePlayback(); ScheduleCache(allowCurrentHandoff: false); RenderQueue();
@@ -1288,11 +1288,11 @@ public sealed partial class MainWindow : Window
         try
         {
             var repeat = C<ToggleButton>("RepeatQueueButton");
-            repeat.IsChecked = repeatMode == RepeatMode.Queue;
+            repeat.IsChecked = repeatMode.HasFlag(RepeatMode.Queue);
             repeat.IsEnabled = CanChangeRepeat;
             if (repeatSongControl?.TryGetTarget(out var song) == true)
             {
-                song.IsChecked = repeatMode == RepeatMode.Song;
+                song.IsChecked = repeatMode.HasFlag(RepeatMode.Song);
                 song.IsEnabled = CanChangeRepeat && playbackOrder?.Ended != true;
             }
         }
@@ -1431,8 +1431,8 @@ public sealed partial class MainWindow : Window
         try
         {
             EnsurePlaybackOrder();
-            var snapshot = new PlaybackSnapshot(connection.Id, queue.Select(ApplyConfirmedRating).ToArray(), queueIndex, restoredPosition > 0 ? restoredPosition : playbackInterrupted ? interruptedPosition : player.PlaybackSession.Position.TotalSeconds, false, repeatMode == RepeatMode.Queue)
-            { RemainingOrder = playbackOrder?.RemainingOrder, RepeatSong = repeatMode == RepeatMode.Song };
+            var snapshot = new PlaybackSnapshot(connection.Id, queue.Select(ApplyConfirmedRating).ToArray(), queueIndex, restoredPosition > 0 ? restoredPosition : playbackInterrupted ? interruptedPosition : player.PlaybackSession.Position.TotalSeconds, false, repeatMode.HasFlag(RepeatMode.Queue))
+            { RemainingOrder = playbackOrder?.RemainingOrder, RepeatSong = repeatMode.HasFlag(RepeatMode.Song) };
             sessions.SavePlayback(snapshot.WithoutTransientArtwork());
             if (sessionSaveWarning is not null)
             {

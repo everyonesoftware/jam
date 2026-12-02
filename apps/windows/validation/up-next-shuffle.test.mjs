@@ -31,6 +31,7 @@ test('Up next owns a fenced native one-shot icon Button, never a global shuffle 
   assert.match(main, /entry.Heading == "Up next".*CreateUpNextHeading\(\)/);
   assert.match(main, /RemainingOrder = playbackOrder\?\.RemainingOrder/);
   assert.match(main, /playbackOrder = PlaybackOrder.Restore\(saved\)/);
+  assert.match(read('MainWindow.Offline.cs'), /new PlaybackOrder\(queue, queueIndex,/);
   assert.match(read('MainWindow.Offline.cs'), /playbackOrder.ConfigureRepeat\(repeatMode\)/);
   assert.match(method('void RenderQueue()'), /else entries.Add\(new\(queue, Heading: "Up next"\)\)/);
   const constructor = main.slice(main.indexOf('public MainWindow()'), main.indexOf('private async Task InitializeAsync()'));
@@ -221,7 +222,12 @@ test('natural completion honors repeat song without intercepting manual Next', (
   assert.match(mediaEnded, /endedVersion != playbackVersion/);
   assert.match(mediaEnded, /AdvanceTo\(playbackOrder!\.CompleteCurrent\(\)\)/);
   assert.match(method('void Step(int direction)'), /AdvanceTo\(playbackOrder!\.MoveNext\(\)\)/);
-  assert.match(main, /RepeatSong = repeatMode == RepeatMode.Song/);
+  const wire = method('void WireRepeatToggle(ToggleButton toggle, RepeatMode scope)');
+  assert.ok(wire.includes('repeatMode | scope') && wire.includes('repeatMode & ~scope'), 'toggling one repeat option must preserve the other');
+  const controls = method('void UpdateRepeatControls()');
+  assert.match(controls, /repeat\.IsChecked = repeatMode\.HasFlag\(RepeatMode.Queue\)/);
+  assert.match(controls, /song\.IsChecked = repeatMode\.HasFlag\(RepeatMode.Song\)/);
+  assert.match(main, /RepeatSong = repeatMode\.HasFlag\(RepeatMode.Song\)/);
   assert.match(main, /repeatMode = saved.RepeatSetting/);
 });
 

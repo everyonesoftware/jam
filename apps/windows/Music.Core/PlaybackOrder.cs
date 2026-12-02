@@ -2,7 +2,7 @@ namespace Music.Core;
 
 public sealed record PlaybackVisit(long Id, int Index);
 
-/// <summary>One resolved Next/prefetch plan with bounded, evidence-based listening history.
+/// <summary>One resolved Next/prefetch plan with bounded navigation history and one Played row per song.
 /// Selection is intent; only MarkStarted (native Playing evidence) makes a visit eligible.
 /// This queue-scoped history is deliberately not persisted: restored sources start paused.
 /// </summary>
@@ -10,8 +10,13 @@ public sealed class PlaybackOrder(int count, int current, bool shuffle, bool rep
 {
     private readonly Random random = random ?? Random.Shared;
     private readonly List<int> upcoming = InitialOrder(count, current, shuffle, random ?? Random.Shared);
-    private readonly List<int> history = [];
+    // Ordinary Previous and post-finish replay have separate budgets. Heard
+    // departures from loops, backtracking or finishing must not evict a Previous stop.
+    private readonly List<PlaybackVisit> history = [];
+    private readonly List<PlaybackVisit> heard = [];
     private readonly List<PlaybackVisit> played = [];
+    private PlaybackVisit? loopDeparture;
+    private readonly IReadOnlyList<Song>? songs;
     private const int HistoryLimit = 100;
     // Only this small evidence cell is shared with native callbacks. Queue/history
     // remain dispatcher-owned; closing a visit linearizes evidence with departure.
@@ -25,6 +30,9 @@ public sealed class PlaybackOrder(int count, int current, bool shuffle, bool rep
     private int current = current;
     private bool repeat = repeat;
     private bool repeatSong;
+    public PlaybackOrder(IReadOnlyList<Song> songs, int current, bool shuffle, bool repeat)
+        : this(songs.Count, current, shuffle, repeat) => this.songs = songs;
+
     private static List<int> InitialOrder(int count, int current, bool shuffle, Random random)
     {
         var order = (shuffle ? Enumerable.Range(0, count).Where(i => i != current) : Enumerable.Range(current + 1, Math.Max(0, count - current - 1))).ToList();
@@ -35,7 +43,7 @@ public sealed class PlaybackOrder(int count, int current, bool shuffle, bool rep
     public static PlaybackOrder Restore(PlaybackSnapshot snapshot)
     {
         // Legacy Shuffle is deliberately ignored: reopening never re-enables a random mode.
-        var order = new PlaybackOrder(snapshot.Queue.Count, snapshot.Index, false, snapshot.Repeat);
+        var order = new PlaybackOrder(snapshot.Queue, snapshot.Index, false, snapshot.Repeat);
         order.ConfigureRepeat(snapshot.RepeatSetting);
         if (snapshot.RemainingOrder is not null)
         {
@@ -73,20 +81,35 @@ public sealed class PlaybackOrder(int count, int current, bool shuffle, bool rep
                 if (eligible && !visit.Closed && source == visit.Source) visit.Started = true;
         };
     }
-    private void Depart(bool remember)
+    private void Depart(bool forward, bool loop = false)
     {
         bool started;
         var visit = evidence;
         lock (visit) { visit.Closed = true; started = visit.Started; }
         evidence = new();
+        if (loopDeparture is not null)
+        {
+            if (loop) return; // The current occurrence is already represented.
+            if (started) heard.Remove(loopDeparture);
+            loopDeparture = null;
+        }
         if (!started) return;
-        if (remember)
+        var departure = new PlaybackVisit(++visitId, current);
+        if (loop) loopDeparture = departure;
+        if (heard.Count == HistoryLimit) heard.RemoveAt(0);
+        heard.Add(departure);
+        if (forward)
         {
             if (history.Count == HistoryLimit) history.RemoveAt(0);
-            history.Add(current);
+            history.Add(departure);
         }
-        if (played.Count == HistoryLimit) played.RemoveAt(0);
-        played.Add(new(++visitId, current));
+
+        // Played has its own capacity: replacing one song's row never evicts
+        // an unrelated song, nor does it remove the older navigation occurrence.
+        int existing = played.FindIndex(x => songs is null ? x.Index == current : songs[x.Index].Id == songs[current].Id);
+        if (existing >= 0) played.RemoveAt(existing);
+        else if (played.Count == HistoryLimit) played.RemoveAt(0);
+        played.Add(departure);
     }
     public void Finish()
     {
@@ -97,31 +120,39 @@ public sealed class PlaybackOrder(int count, int current, bool shuffle, bool rep
     }
     public bool SelectPlayed(long id)
     {
-        int entry = played.FindIndex(x => x.Id == id);
-        if (entry < 0) return false;
-        int index = played[entry].Index;
-        played.RemoveAt(entry);
-        if (index == current) Depart(true);
-        Select(index);
+        var visit = played.Find(x => x.Id == id);
+        if (visit is null) return false;
+        Replay(visit);
         return true;
+    }
+    private void Consume(PlaybackVisit visit)
+    {
+        heard.Remove(visit);
+        played.RemoveAll(x => x.Id == visit.Id);
+        if (loopDeparture == visit) loopDeparture = null;
+    }
+    private void Replay(PlaybackVisit visit)
+    {
+        Consume(visit);
+        if (visit.Index == current) Depart(true);
+        Select(visit.Index);
     }
     public int MovePrevious()
     {
         // Bound repeat-cycle replay without truncating the materialized unheard tail.
         if (repeat && upcoming.Count >= count + HistoryLimit) return current;
-        if (Ended && played.Count > 0)
+        if (Ended && heard.Count > 0)
         {
-            SelectPlayed(played[^1].Id);
+            Replay(heard[^1]);
             return current;
         }
-        int index = history.Count > 0 ? history[^1] : current > 0 ? current - 1 : repeat ? Math.Max(0, count - 1) : 0;
-        if (index == current && history.Count == 0) return current;
+        int index = history.Count > 0 ? history[^1].Index : current > 0 ? current - 1 : repeat ? Math.Max(0, count - 1) : 0;
         if (history.Count > 0)
         {
+            Consume(history[^1]);
             history.RemoveAt(history.Count - 1);
-            int entry = played.FindLastIndex(x => x.Index == index);
-            if (entry >= 0) played.RemoveAt(entry);
         }
+        else if (index == current) return current;
         Depart(false);
         if (!repeat) upcoming.RemoveAll(i => i == index || i == current);
         upcoming.Insert(0, current);
@@ -134,14 +165,14 @@ public sealed class PlaybackOrder(int count, int current, bool shuffle, bool rep
     public void ConfigureRepeat(RepeatMode mode)
     {
         // A materialized order is never a persistent shuffle mode.
-        bool repeated = mode == RepeatMode.Queue;
+        bool repeated = mode.HasFlag(RepeatMode.Queue);
         if (repeat && !repeated)
         {
             var seen = new HashSet<int> { current };
             upcoming.RemoveAll(i => !seen.Add(i));
         }
         repeat = repeated;
-        repeatSong = mode == RepeatMode.Song;
+        repeatSong = mode.HasFlag(RepeatMode.Song);
     }
     /// <summary>Select the exact row in the materialized pending plan, including
     /// repeated occurrences of the current index. Unlike source handoff, this is a new visit.</summary>
@@ -196,8 +227,8 @@ public sealed class PlaybackOrder(int count, int current, bool shuffle, bool rep
     {
         if (Ended || count == 0) return null;
         if (!repeatSong) return MoveNext();
-        // Count the loop in Played without adding another Previous stop or consuming Up next.
-        Depart(false);
+        // Mark the song as Played without adding a Previous stop or consuming Up next.
+        Depart(false, loop: true);
         return current;
     }
 }

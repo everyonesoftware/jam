@@ -249,8 +249,12 @@ installer is claimed.
   verify the full ordered queue, duplicate occurrence identity and empty Played.
 - [ ] Let it actually play, skip directly forward, then fail a source before start:
   only genuinely started departures belong in Played, never intervening rows.
-- [ ] Expand/collapse Played with keyboard/screen reader; select duplicate visits,
-  exercise Previous/forward, Repeat, Shuffle, final completion and replay.
+- [ ] Enable both Repeat controls and let the current song loop several times.
+  Played should keep one row per song, including songs repeated through different
+  queue occurrences. Turn off Repeat song and verify playback advances and wraps
+  with Repeat queue still checked. Check manual Previous and Next too.
+- [ ] Expand/collapse Played with keyboard/screen reader and select a row for a
+  previously repeated song; it should target the most recently played occurrence.
 - [ ] Restore paused; reconnect, switch to a completed local file and change
   accounts/queues; check no phantom history or resurrection after completion.
 - [ ] Scroll large Queue/Played/playlist lists rapidly and reopen Queue; inspect

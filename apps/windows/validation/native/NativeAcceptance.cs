@@ -338,15 +338,18 @@ public sealed partial class MainWindow
             NativeRequire(checks, "repeatSplitPlacement", queueRepeatPoint.X + queueRepeat.ActualWidth <= queueClosePoint.X &&
                 Math.Abs(queueRepeatPoint.Y - queueClosePoint.Y) < 1 && songRepeatPoint.X > nowHeadingPoint.X &&
                 Math.Abs(songRepeatPoint.Y - nowHeadingPoint.Y) < 1);
-            var songToggle = (IToggleProvider)new ToggleButtonAutomationPeer(songRepeat).GetPattern(PatternInterface.Toggle);
+            void ToggleSongRepeat() => ((IToggleProvider)new ToggleButtonAutomationPeer(RealizedSongRepeat()!)
+                .GetPattern(PatternInterface.Toggle)).Toggle();
             var queueToggle = (IToggleProvider)new ToggleButtonAutomationPeer(queueRepeat).GetPattern(PatternInterface.Toggle);
-            songToggle.Toggle();
+            ToggleSongRepeat();
+            await NativeAcceptance.WaitAsync(() => RealizedSongRepeat()?.IsChecked == true && queueRepeat.IsChecked == true);
+            NativeRequire(checks, "bothRepeatsSelected", sessions.LoadPlayback(profile!.Id)?.RepeatSetting == (RepeatMode.Queue | RepeatMode.Song));
+            queueToggle.Toggle();
             await NativeAcceptance.WaitAsync(() => RealizedSongRepeat()?.IsChecked == true && queueRepeat.IsChecked == false);
             NativeRequire(checks, "repeatSongSelected", sessions.LoadPlayback(profile!.Id)?.RepeatSetting == RepeatMode.Song);
-            songToggle.Toggle();
-            await NativeAcceptance.WaitAsync(() => RealizedSongRepeat()?.IsChecked == false && queueRepeat.IsChecked == false);
-            NativeRequire(checks, "repeatDisabled", sessions.LoadPlayback(profile!.Id)?.RepeatSetting == RepeatMode.Off);
             queueToggle.Toggle();
+            await NativeAcceptance.WaitAsync(() => RealizedSongRepeat()?.IsChecked == true && queueRepeat.IsChecked == true);
+            ToggleSongRepeat();
             await NativeAcceptance.WaitAsync(() => RealizedSongRepeat()?.IsChecked == false && queueRepeat.IsChecked == true);
             NativeRequire(checks, "repeatQueueSelected", sessions.LoadPlayback(profile!.Id)?.RepeatSetting == RepeatMode.Queue);
             var pendingRows = queueList.Items.OfType<QueueEntry>().Where(x => x.PendingOffset >= 0).ToArray();

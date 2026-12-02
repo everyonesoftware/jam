@@ -19,7 +19,7 @@ public sealed class PlaybackHistoryTests
         Assert.Equal(0, Assert.Single(order.Played).Index);
         order.MarkStarted();
         Assert.Equal(pending[0], order.MoveNext());
-        Assert.Equal(new[] { 0, 0 }, order.Played.Select(visit => visit.Index));
+        Assert.Equal(0, Assert.Single(order.Played).Index);
         Assert.Equal(pending.Skip(1), order.RemainingOrder);
     }
 
@@ -37,7 +37,7 @@ public sealed class PlaybackHistoryTests
             order.MarkStarted();
             Assert.Equal(1, order.CompleteCurrent());
         }
-        Assert.Equal(new[] { 0, 1, 1 }, order.Played.Select(visit => visit.Index));
+        Assert.Equal(new[] { 0, 1 }, order.Played.Select(visit => visit.Index));
         order.ConfigureRepeat(modeAfterLoop);
         Assert.Equal(0, order.MovePrevious());
         Assert.Equal(1, order.MoveNext());
@@ -45,18 +45,41 @@ public sealed class PlaybackHistoryTests
     }
 
     [Fact]
-    public void Repeat_modes_can_replace_each_other_without_changing_manual_next()
+    public void Song_repeat_takes_precedence_only_on_completion_and_can_be_cleared_independently()
     {
-        var order = new PlaybackOrder(2, 1, false, false);
-        order.ConfigureRepeat(RepeatMode.Queue);
-        order.ConfigureRepeat(RepeatMode.Song);
-        Assert.Null(order.MoveNext());
+        var order = new PlaybackOrder(2, 1, false, true);
+        order.ConfigureRepeat(RepeatMode.Queue | RepeatMode.Song);
         Assert.Equal(1, order.CompleteCurrent());
-        order.ConfigureRepeat(RepeatMode.Off);
-        Assert.Null(order.CompleteCurrent());
-        order.ConfigureRepeat(RepeatMode.Song);
-        order.ConfigureRepeat(RepeatMode.Queue);
+        Assert.Equal(new[] { 0 }, order.Upcoming(1));
+        Assert.Equal(0, order.MoveNext());
         Assert.Equal(0, order.CompleteCurrent());
+        order.ConfigureRepeat(RepeatMode.Queue);
+        Assert.Equal(1, order.CompleteCurrent());
+        Assert.Equal(0, order.CompleteCurrent());
+    }
+
+    [Fact]
+    public void Played_keeps_one_recent_row_per_song_without_repeat_loops_eviction()
+    {
+        var first = new Song("a", "First", "Artist", "Album", null, 100);
+        var second = first with { Id = "b" }; // Same metadata does not make it the same song.
+        var queue = new[] { first, second, first with { Title = "First (duplicate row)" } };
+        var order = PlaybackOrder.Restore(new PlaybackSnapshot("home", queue, 0, 0, false, true));
+        order.MarkStarted(); Assert.Equal(1, order.MoveNext());
+        order.MarkStarted(); Assert.Equal(2, order.MoveNext());
+        order.ConfigureRepeat(RepeatMode.Song);
+        for (var i = 0; i < 105; i++)
+        {
+            order.MarkStarted();
+            Assert.Equal(2, order.CompleteCurrent());
+        }
+        Assert.Equal(new[] { 1, 2 }, order.Played.Select(visit => visit.Index));
+        order.MarkStarted();
+        order.Finish();
+        Assert.Equal(new[] { 1, 2 }, order.Played.Select(visit => visit.Index));
+        Assert.True(order.SelectPlayed(order.Played[^1].Id)); // The row targets the latest occurrence.
+        Assert.Equal(2, order.Current);
+        Assert.Equal(1, Assert.Single(order.Played).Index);
     }
 
     [Fact]
@@ -148,20 +171,22 @@ public sealed class PlaybackHistoryTests
     }
 
     [Fact]
-    public void Played_selection_uses_event_identity_and_preserves_duplicate_occurrences()
+    public void Played_selection_uses_latest_visit_identity_and_rejects_a_stale_row()
     {
         var order = new PlaybackOrder(4, 0, false, true);
-        order.MarkStarted(); order.Select(2); // 0 and 2 can be the same song ID.
+        order.MarkStarted(); order.Select(2);
+        var stale = order.Played[0];
         order.MarkStarted(); order.Select(0);
         order.MarkStarted(); order.Select(3);
-        var selected = order.Played[0];
-        Assert.Equal(new[] { 0, 2, 0 }, order.Played.Select(x => x.Index));
-        Assert.True(order.SelectPlayed(selected.Id));
+        var selected = order.Played[^1];
         Assert.Equal(new[] { 2, 0 }, order.Played.Select(x => x.Index));
+        Assert.False(order.SelectPlayed(stale.Id));
+        Assert.True(order.SelectPlayed(selected.Id));
+        Assert.Equal(2, Assert.Single(order.Played).Index);
         Assert.False(order.SelectPlayed(selected.Id)); // Stale row cannot select again.
         order.MarkStarted(); order.Select(1);
-        Assert.Equal(new[] { 2, 0, 0 }, order.Played.Select(x => x.Index));
-        Assert.Equal(3, order.Played.Select(x => x.Id).Distinct().Count());
+        Assert.Equal(new[] { 2, 0 }, order.Played.Select(x => x.Index));
+        Assert.NotEqual(selected.Id, order.Played[^1].Id);
     }
 
     [Fact]
@@ -189,7 +214,7 @@ public sealed class PlaybackHistoryTests
         Assert.Empty(order.Upcoming(5));
         order.Select(2); Assert.False(order.Ended);
         order.MarkStarted(); order.Finish();
-        Assert.Equal(new[] { 2, 2 }, order.Played.Select(x => x.Index));
+        Assert.Equal(2, Assert.Single(order.Played).Index);
     }
 
     [Fact]
@@ -216,6 +241,36 @@ public sealed class PlaybackHistoryTests
         Assert.False(order.Ended);
         order.Select(1); // Replay failed to start; do not archive it again.
         Assert.Empty(order.Played);
+    }
+
+    [Fact]
+    public void Previous_after_finish_can_reach_an_earlier_occurrence_of_the_same_song()
+    {
+        var song = new Song("a", "A", "Artist", "Album", null, 100);
+        var order = new PlaybackOrder(new[] { song, song, song with { Id = "b" } }, 0, false, false);
+        order.MarkStarted(); Assert.Equal(1, order.MoveNext());
+        order.MarkStarted(); Assert.Equal(2, order.MoveNext());
+        Assert.Equal(1, Assert.Single(order.Played).Index);
+        order.Finish(); // B never started.
+        Assert.Equal(1, order.MovePrevious());
+        order.Finish(); // This replay did not start either.
+        Assert.Equal(0, order.MovePrevious());
+    }
+
+    [Fact]
+    public void Song_loop_does_not_displace_the_oldest_previous_stop()
+    {
+        var order = new PlaybackOrder(205, 0, false, false);
+        for (int index = 2; index <= 200; index += 2)
+        {
+            order.MarkStarted();
+            order.Select(index);
+        }
+        order.ConfigureRepeat(RepeatMode.Song);
+        order.MarkStarted();
+        Assert.Equal(200, order.CompleteCurrent());
+        for (int index = 198; index >= 0; index -= 2)
+            Assert.Equal(index, order.MovePrevious());
     }
 
     [Fact]
@@ -264,7 +319,7 @@ public sealed class PlaybackHistoryTests
         singleton.MarkStarted(); Assert.Equal(0, singleton.MoveNext());
         Assert.Single(singleton.Played);
         singleton.MarkStarted(); Assert.Equal(0, singleton.MoveNext());
-        Assert.Equal(2, singleton.Played.Count);
+        Assert.Single(singleton.Played);
     }
 
     [Fact]

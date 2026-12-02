@@ -543,7 +543,7 @@ public sealed partial class MainWindow
     private void EnsurePlaybackOrder()
     {
         if (queueIndex < 0) return;
-        playbackOrder ??= new PlaybackOrder(queue.Count, queueIndex, false, repeatMode == RepeatMode.Queue);
+        playbackOrder ??= new PlaybackOrder(queue, queueIndex, false, repeatMode.HasFlag(RepeatMode.Queue));
         playbackOrder.ConfigureRepeat(repeatMode);
         if (playbackOrder.Current != queueIndex) playbackOrder.Select(queueIndex);
     }
