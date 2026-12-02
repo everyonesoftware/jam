@@ -24,6 +24,23 @@ test('footer transport uses filled vector triangles and retains them across play
   assert.doesNotMatch(main, /C<Button>\("PlayButton"\)\.Content =/);
 });
 
+test('next-track icon mirrors the previous-track triangle and rectangular stop bar', () => {
+  function polygons(name, mirror = false) {
+    const button = shell.match(new RegExp(`<Button\\b[^>]*\\sx:Name="${name}"[^>]*>[\\s\\S]*?</Button>`))?.[0];
+    const data = button?.match(/<PathIcon\b[^>]*\bData="([^"]+)"/)?.[1];
+    assert.ok(data, `${name} must have vector geometry`);
+    assert.match(data, /^(?:M \d+,\d+(?: L \d+,\d+){2,} Z(?: |$))+$/, `${name} must use closed polygons`);
+    return data.split(/\s*Z\s*/).filter(Boolean).map(figure => {
+      const vertices = Array.from(figure.matchAll(/[ML] (\d+),(\d+)/g), ([, x, y]) => `${mirror ? 16 - Number(x) : x},${y}`);
+      // Canonicalize the start and winding without changing which vertices share an edge.
+      return [vertices, [...vertices].reverse()].flatMap(cycle =>
+        cycle.map((_, start) => [...cycle.slice(start), ...cycle.slice(0, start)].join(' '))
+      ).sort()[0];
+    }).sort();
+  }
+  assert.deepEqual(polygons('NextButton'), polygons('PreviousButton', true));
+});
+
 test('seek retains an Android-style rounded bar without replacing native slider behavior', () => {
   assert.match(shell, /<ControlTemplate x:Key="PlayerSliderThumbTemplate" TargetType="Thumb">/);
   const template = shell.match(/<ControlTemplate x:Key="PlayerSliderThumbTemplate"[\s\S]*?<\/ControlTemplate>/)?.[0] ?? '';
