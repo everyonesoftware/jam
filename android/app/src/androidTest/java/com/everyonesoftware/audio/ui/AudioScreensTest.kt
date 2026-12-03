@@ -644,6 +644,34 @@ class AudioScreensTest {
         compose.onNodeWithTag("new-playlist").assertIsDisplayed().assertIsEnabled()
     }
 
+    @Test fun newPlaylistIsAnIconBesideSettingsAboveSearch() {
+        val width = mutableStateOf(320.dp)
+        val state = mutableStateOf(playerState().copy(screen = Screen.ALL_PLAYLISTS,
+            playlists = listOf(Playlist("p", "Fixture playlist", songCount = 3))))
+        compose.setContent { Box(Modifier.width(width.value)) { AudioTheme { AudioApp(state.value, actions) { null } } } }
+        for (size in listOf(320.dp, 412.dp)) {
+            compose.runOnIdle { width.value = size }
+            val add = compose.onNodeWithTag("new-playlist").assertIsDisplayed().assertIsEnabled()
+                .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            val addBounds = add.fetchSemanticsNode().boundsInRoot
+            val gearBounds = compose.onNodeWithTag("settings-gear").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val searchBounds = compose.onNodeWithTag("collection-search").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("New playlist shares the Settings row", kotlin.math.abs(addBounds.center.y - gearBounds.center.y) < 2f)
+            assertTrue(addBounds.right <= gearBounds.left && addBounds.bottom <= searchBounds.top)
+            compose.onNodeWithContentDescription("New playlist").assertIsDisplayed()
+            compose.onNodeWithText("New playlist").assertDoesNotExist()
+            captureOutputEvidence("playlist-app-bar-${size.value.toInt()}", compose.onRoot())
+            add.performClick()
+        }
+        compose.runOnIdle {
+            assertEquals(2, actions.newPlaylistCalls)
+            state.value = state.value.copy(playlistMutationBusy = true)
+        }
+        compose.onNodeWithTag("new-playlist").assertIsNotEnabled()
+        compose.runOnIdle { state.value = state.value.copy(screen = Screen.ALL_ALBUMS) }
+        compose.onNodeWithTag("new-playlist").assertDoesNotExist()
+    }
+
     @Test fun libraryCoversOpenCollectionsWithoutOverflowMenus() {
         render(AudioUiState(booting = false, screen = Screen.PLAYLISTS, connection = connection,
             playlists = listOf(Playlist("p", "Fixture playlist")),
@@ -1142,6 +1170,8 @@ class AudioScreensTest {
         var playlistDownloads = 0
         override fun downloadPlaylist() { playlistDownloads++ }
         val openedPlaylists = mutableListOf<String>()
+        var newPlaylistCalls = 0
+        override fun newPlaylist() { newPlaylistCalls++ }
         val playedSongs = mutableListOf<String>()
         val openedAlbums = mutableListOf<String>()
         val playedAlbums = mutableListOf<Pair<String, Boolean>>()

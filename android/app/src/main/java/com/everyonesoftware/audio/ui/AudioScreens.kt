@@ -162,7 +162,13 @@ internal fun SettingsGear() {
 }
 
 @Composable
-private fun Header(title: String, eyebrow: String = "", headingFocus: Long? = null, back: (() -> Unit)? = null) {
+private fun Header(
+    title: String,
+    eyebrow: String = "",
+    headingFocus: Long? = null,
+    beforeSettings: (@Composable () -> Unit)? = null,
+    back: (() -> Unit)? = null,
+) {
     val requester = remember { FocusRequester() }
     LaunchedEffect(headingFocus) { if (headingFocus != null) requester.requestFocus() }
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -172,6 +178,7 @@ private fun Header(title: String, eyebrow: String = "", headingFocus: Long? = nu
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() }.then(if (headingFocus != null) Modifier.focusRequester(requester).focusable() else Modifier))
         }
+        beforeSettings?.invoke()
         SettingsGear()
     }
 }
@@ -514,8 +521,9 @@ private fun Collection(state: AudioUiState, actions: AudioUiActions, kind: Colle
     val sourceKind = if (playlists) PlaylistSourceKind.PLAYLIST else PlaylistSourceKind.ALBUM
     Column(Modifier.fillMaxSize()) {
         Header(if (playlists) "Playlists" else "Albums", state.connection?.name.orEmpty(),
-            headingFocus = state.playlistDeletionFocus.takeIf { playlists }, back = { actions.showScreen(Screen.PLAYLISTS) })
-        if (playlists) NewPlaylistButton(state, actions)
+            headingFocus = state.playlistDeletionFocus.takeIf { playlists },
+            beforeSettings = if (playlists) { { NewPlaylistButton(state, actions) } } else null,
+            back = { actions.showScreen(Screen.PLAYLISTS) })
         OutlinedTextField(query, { actions.setCollectionQuery(kind, it) },
             Modifier.fillMaxWidth().testTag("collection-search"), singleLine = true,
             label = { Text(if (playlists) "Search playlists" else "Search albums or artists") },

@@ -20,12 +20,22 @@ import androidx.compose.ui.unit.dp
 import com.everyonesoftware.audio.data.NavidromeClient
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 internal fun NewPlaylistButton(state: AudioUiState, actions: AudioUiActions) {
-    FilledTonalButton(actions::newPlaylist, Modifier.heightIn(min = 48.dp).testTag("new-playlist"),
-        enabled = state.canEditPlaylists && !state.playlistMutationBusy) {
-        Icon(Icons.Default.Add, null)
-        Spacer(Modifier.width(6.dp))
-        Text("New playlist")
+    val label = "New playlist"
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+    ) {
+        IconButton(
+            onClick = actions::newPlaylist,
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 52.dp).testTag("new-playlist"),
+            enabled = state.canEditPlaylists && !state.playlistMutationBusy,
+            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+        ) {
+            Icon(Icons.Default.Add, contentDescription = label)
+        }
     }
 }
 
