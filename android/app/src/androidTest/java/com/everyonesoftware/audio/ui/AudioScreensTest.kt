@@ -635,6 +635,33 @@ class AudioScreensTest {
         compose.runOnIdle { assertTrue(actions.startedPlaylists.isEmpty()) }
     }
 
+    @Test fun libraryLeavesNewPlaylistToTheDedicatedPlaylistsView() {
+        val state = mutableStateOf(AudioUiState(booting = false, screen = Screen.PLAYLISTS, connection = connection))
+        compose.setContent { AudioTheme { AudioApp(state.value, actions) { null } } }
+        compose.onNodeWithTag("view-all-playlists").assertIsDisplayed()
+        compose.onNodeWithTag("new-playlist").assertDoesNotExist()
+        compose.runOnIdle { state.value = state.value.copy(screen = Screen.ALL_PLAYLISTS) }
+        compose.onNodeWithTag("new-playlist").assertIsDisplayed().assertIsEnabled()
+    }
+
+    @Test fun libraryCoversOpenCollectionsWithoutOverflowMenus() {
+        render(AudioUiState(booting = false, screen = Screen.PLAYLISTS, connection = connection,
+            playlists = listOf(Playlist("p", "Fixture playlist")),
+            albums = listOf(Album("b", "Fixture album")),
+            artists = listOf(com.everyonesoftware.audio.data.Artist("a", "Fixture artist"))))
+
+        for ((tag, title) in listOf("playlist-card-p" to "Fixture playlist", "album-card-b" to "Fixture album", "artist-card-a" to "Fixture artist")) {
+            compose.onNodeWithTag("library-content").performScrollToNode(hasTestTag(tag))
+            compose.onNodeWithTag(tag).assertIsDisplayed().performClick()
+            compose.onNodeWithContentDescription("More actions for $title", useUnmergedTree = true).assertDoesNotExist()
+        }
+        compose.runOnIdle {
+            assertEquals(listOf("p"), actions.openedPlaylists)
+            assertEquals(listOf("b"), actions.openedAlbums)
+            assertEquals(listOf("a"), actions.openedArtists)
+        }
+    }
+
     @Test fun playlistCardOpensDetailsWithoutStartingPlayback() {
         render(playerState().copy(screen = Screen.PLAYLISTS,
             playlists = listOf(Playlist("test-playlist", "Test playlist", songCount = 1))))

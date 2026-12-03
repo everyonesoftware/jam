@@ -333,12 +333,10 @@ private fun Playlists(state: AudioUiState, actions: AudioUiActions, artworkUrl: 
                     Text("Playlists", style = MaterialTheme.typography.titleLarge)
                     TextButton({ actions.showScreen(Screen.ALL_PLAYLISTS) }, Modifier.testTag("view-all-playlists").semantics { contentDescription = "View all playlists" }) { Text("View all"); Icon(Icons.Default.ChevronRight, null) }
                 }
-                NewPlaylistButton(state, actions)
                 if (state.playlists.isEmpty() && !state.playlistsRefreshing) Hint("No playlists available on this server.")
                 LazyRow(contentPadding = PaddingValues(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(state.playlists, key = { "playlist-${it.id}" }) { playlist ->
-                        PlaylistTile(playlist, state, actions, artworkUrl,
-                            onOpen = { actions.openPlaylist(playlist.id) })
+                        PlaylistTile(playlist, state, artworkUrl) { actions.openPlaylist(playlist.id) }
                     }
                 }
             }
@@ -349,7 +347,7 @@ private fun Playlists(state: AudioUiState, actions: AudioUiActions, artworkUrl: 
                 }
                 if (state.albums.isEmpty() && !state.albumsRefreshing && state.albumsError == null) Hint("No albums available on this server.")
                 LazyRow(contentPadding = PaddingValues(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(state.albums, key = { "album-${it.id}" }) { album -> AlbumTile(album, state, actions, artworkUrl) { actions.openAlbum(album.id) } }
+                    items(state.albums, key = { "album-${it.id}" }) { album -> AlbumTile(album, state, artworkUrl) { actions.openAlbum(album.id) } }
                 }
             }
             item {
@@ -361,10 +359,7 @@ private fun Playlists(state: AudioUiState, actions: AudioUiActions, artworkUrl: 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(state.artists, key = { it.id }) { artist ->
                         Column(Modifier.width(132.dp).testTag("artist-card-${artist.id}").clickable { actions.openArtist(artist.id) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box {
-                                ArtistArtwork(artist.coverArtId, artworkUrl, Modifier.size(132.dp))
-                                CollectionPlaylistMenu(state, actions, PlaylistSourceKind.ARTIST, artist.id, artist.name, Modifier.align(Alignment.TopEnd), overArtwork = true)
-                            }
+                            ArtistArtwork(artist.coverArtId, artworkUrl, Modifier.size(132.dp))
                             Text(artist.name, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -594,25 +589,19 @@ private fun Collection(state: AudioUiState, actions: AudioUiActions, kind: Colle
 }
 
 @Composable
-private fun PlaylistTile(playlist: Playlist, state: AudioUiState, actions: AudioUiActions, artworkUrl: (String?) -> String?, onOpen: () -> Unit) {
+private fun PlaylistTile(playlist: Playlist, state: AudioUiState, artworkUrl: (String?) -> String?, onOpen: () -> Unit) {
     Column(Modifier.width(132.dp).clickable(enabled = !state.loading && playlist.id !in state.pendingPlaylistDeletionIds,
         onClick = onOpen).testTag("playlist-card-${playlist.id}")) {
-        Box {
-            Artwork(playlist.coverArtId, artworkUrl, Modifier.size(132.dp))
-            CollectionPlaylistMenu(state, actions, PlaylistSourceKind.PLAYLIST, playlist.id, playlist.name, Modifier.align(Alignment.TopEnd), overArtwork = true)
-        }
+        Artwork(playlist.coverArtId, artworkUrl, Modifier.size(132.dp))
         SavedTitle(playlist.name, state.storage.isSaved("playlist", playlist.id), MaterialTheme.typography.titleSmall, Modifier.padding(top = 6.dp), maxLines = 1)
         Hint("${playlist.songCount} songs" + if (playlist.id in state.stalePlaylistIds) " · last known" else "")
     }
 }
 
 @Composable
-private fun AlbumTile(album: Album, state: AudioUiState, actions: AudioUiActions, artworkUrl: (String?) -> String?, onClick: () -> Unit) {
+private fun AlbumTile(album: Album, state: AudioUiState, artworkUrl: (String?) -> String?, onClick: () -> Unit) {
     Column(Modifier.width(132.dp).clickable(onClick = onClick).testTag("album-card-${album.id}")) {
-        Box {
-            Artwork(album.coverArtId, artworkUrl, Modifier.size(132.dp))
-            CollectionPlaylistMenu(state, actions, PlaylistSourceKind.ALBUM, album.id, album.name, Modifier.align(Alignment.TopEnd), overArtwork = true)
-        }
+        Artwork(album.coverArtId, artworkUrl, Modifier.size(132.dp))
         SavedTitle(album.name, state.storage.isSaved("album", album.id), MaterialTheme.typography.titleSmall, Modifier.padding(top = 6.dp), maxLines = 1)
         Hint(album.artist + if (album.year > 0) " · ${album.year}" else "")
     }

@@ -125,7 +125,7 @@ class PlaylistEditingFlowTest {
             }
             try {
                 ActivityScenario.launch(MainActivity::class.java).use {
-                    awaitTag("new-playlist")
+                    awaitTag("view-all-playlists")
                     if (sameCountPin) {
                         compose.onNodeWithText("Search playlists, albums, artists, and songs").performClick()
                         compose.onNodeWithTag("library-search").performTextInput("Destination")
@@ -138,6 +138,8 @@ class PlaylistEditingFlowTest {
                         assertTrue(writes.isEmpty())
                         return@use
                     }
+                    compose.onNodeWithTag("view-all-playlists").performClick()
+                    awaitTag("new-playlist")
                     compose.onNodeWithTag("new-playlist").performClick()
                     compose.onNodeWithText("Create").assertIsNotEnabled()
                     compose.onNodeWithTag("playlist-name").performTextInput("Empty fixture")
