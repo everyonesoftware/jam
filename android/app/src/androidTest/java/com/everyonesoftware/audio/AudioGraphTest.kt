@@ -15,6 +15,37 @@ class AudioGraphTest {
     private fun connection(id: String) = Connection(id, "Test $id", "https://example.invalid/$id", "test-user")
     private val songs = listOf(Song("s1", "One", "Fixture"), Song("s2", "Two", "Fixture"))
 
+    @Test fun repeatIsAppliedOnlyAfterDurableSaveAndSurvivesPositionCheckpoints() = runBlocking {
+        val graph = AudioGraph(ApplicationProvider.getApplicationContext())
+        val id = "repeat-write-fixture"
+        val field = graph.store.javaClass.getDeclaredField("dao").apply { isAccessible = true }
+        val real = field.get(graph.store) as AudioDao
+        try {
+            graph.store.saveConnection(Credentials(connection(id), "test-only-password"))
+            graph.activate(id)
+            val saved = ListeningSession(id, "p", "P", songs, repeatMode = 1)
+            graph.setSession(saved)
+            val owner = requireNotNull(graph.credentials.value)
+            val failure = java.io.IOException("Controlled repeat save failure")
+            field.set(graph.store, object : AudioDao by real {
+                override suspend fun saveSession(session: StoredSession) { throw failure }
+            })
+            var applied = saved.repeatMode
+            val result = runCatching { graph.changeRepeat(owner, saved.queueId, { 3 }) { applied = it } }
+            assertSame(failure, result.exceptionOrNull())
+            assertEquals(1, applied)
+            assertEquals(saved, graph.session.value)
+            field.set(graph.store, real)
+            assertTrue(graph.changeRepeat(owner, saved.queueId, { 3 }) { applied = it })
+            graph.updateProgress(1, 500L, null, id, saved.queueId)
+            assertEquals(3, applied)
+            assertEquals(saved.copy(index = 1, positionMs = 500L, repeatMode = 3), graph.store.session(id))
+        } finally {
+            field.set(graph.store, real)
+            graph.store.removeConnection(id)
+        }
+    }
+
     @Test fun shuffleRetryFailureRepairsDurableOrderAndLatestProgress() = shufflePersistenceFailure("retry-failure")
     @Test fun shuffleRetryCancellationRepairsDurableOrderAndLatestProgress() = shufflePersistenceFailure("retry-cancel")
     @Test fun shuffleCancellationAfterCommitRepairsDurableOrderAndLatestProgress() = shufflePersistenceFailure("after-commit")

@@ -229,14 +229,19 @@ class AudioGraph(context: Context, updateClient: UpdateClient = UpdateClient()) 
     }
 
     /** Sample the live player only after any account or queue mutation finishes. */
-    internal suspend fun changeRepeat(expectedCredentials: Credentials, queueId: String, apply: (ListeningSession) -> Int?): Boolean = lock.withLock {
+    internal suspend fun changeRepeat(expectedCredentials: Credentials, queueId: String,
+        select: (ListeningSession) -> Int?, onSaved: (Int) -> Unit,
+    ): Boolean = lock.withLock {
         val current = currentSession.value ?: return@withLock false
         if (currentCredentials.value != expectedCredentials || current.connectionId != expectedCredentials.connection.id ||
             current.queueId != queueId) return@withLock false
-        val repeat = apply(current) ?: return@withLock false
+        val repeat = select(current) ?: return@withLock false
         val next = current.copy(repeatMode = repeat)
-        store.saveSession(next)
-        currentSession.value = next
+        if (next != current) {
+            store.saveSession(next)
+            currentSession.value = next
+        }
+        onSaved(repeat)
         true
     }
 }
