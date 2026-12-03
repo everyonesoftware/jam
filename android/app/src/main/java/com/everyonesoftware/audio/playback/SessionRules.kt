@@ -4,8 +4,16 @@ import com.everyonesoftware.audio.data.ListeningSession
 import com.everyonesoftware.audio.data.Song
 import kotlin.random.Random
 
+/** Bits deliberately retain the old stored Media3 values for song-only and queue-only. */
+enum class RepeatScope(val bit: Int) {
+    SONG(1), QUEUE(2);
+
+    fun isEnabled(setting: Int): Boolean = setting and bit != 0
+}
+
 /** Queue transitions are kept independent from Android so lifecycle rules are testable. */
 object SessionRules {
+    private const val REPEAT_BOTH = 3
     fun start(connectionId: String, playlistId: String, playlistName: String, songs: List<Song>, random: Random = Random.Default, sourceType: String = "playlist", shuffle: Boolean = true): ListeningSession {
         require(songs.isNotEmpty()) { "This collection has no playable songs." }
         require(connectionId.isNotBlank() && playlistId.isNotBlank()) { "A collection and connection are required." }
@@ -18,7 +26,7 @@ object SessionRules {
         return session.copy(
             index = session.index.coerceIn(session.queue.indices),
             positionMs = session.positionMs.coerceAtLeast(0),
-            repeatMode = session.repeatMode.coerceIn(0, 2),
+            repeatMode = if (session.repeatMode == REPEAT_BOTH) REPEAT_BOTH else session.repeatMode.coerceIn(0, 2),
             played = session.played.filter { it in session.occurrences }.takeLast(PlaybackHistory.MAX_VISITS),
         )
     }

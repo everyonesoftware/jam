@@ -99,11 +99,15 @@ fun main(args: Array<String>) = runTest {
             check(graph.updates.coordinator.failures == 1)
         }
         "success" -> {
+            val both = original.copy(repeatMode = 3)
+            graph.currentSession.value = both
+            graph.store.saved = both
             model.installUpdate()
             runCurrent()
             check(model.installRequests.tryReceive().isSuccess) { "valid paused install did not hand off" }
             check(graph.store.saved.positionMs == 999L)
             check(graph.store.saved.index == 1)
+            check(graph.store.saved.repeatMode == 3) { "an effective controller mode cannot overwrite the repeat scopes" }
             check(graph.updates.coordinator.failures == 0)
         }
         else -> error("Unknown selector")

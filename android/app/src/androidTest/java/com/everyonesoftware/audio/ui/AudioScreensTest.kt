@@ -49,6 +49,7 @@ import com.everyonesoftware.audio.data.ListeningSession
 import com.everyonesoftware.audio.data.MusicLibrary
 import com.everyonesoftware.audio.data.Playlist
 import com.everyonesoftware.audio.data.Song
+import com.everyonesoftware.audio.playback.RepeatScope
 import com.everyonesoftware.audio.playback.output.MediaOutputState
 import com.everyonesoftware.audio.playback.output.OutputDevice
 import com.everyonesoftware.audio.playback.output.OutputDeviceKind
@@ -183,11 +184,83 @@ class AudioScreensTest {
         compose.onNodeWithTag("queue-shuffle-up-next").assertIsNotEnabled()
         compose.runOnIdle { state.value = state.value.copy(screen = Screen.PLAYER, connection = connection) }
         compose.onNodeWithContentDescription("Shuffle").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Repeat").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Repeat").assertDoesNotExist()
         val play = compose.onNodeWithTag("player-toggle").fetchSemanticsNode().boundsInRoot
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
         assertTrue("Play remains centered", kotlin.math.abs(play.center.x - root.center.x) < 2f)
         captureOutputEvidence("up-next-player", compose.onRoot())
+    }
+
+    @Test fun repeatControlsMoveToQueueAndLargerPlayerSkipsStayCentered() {
+        val saved = ListeningSession(connection.id, "p", "Playlist", List(4) { song.copy(id = "s$it") }, index = 1, repeatMode = 3)
+        val width = mutableStateOf(320.dp)
+        val state = mutableStateOf(playerState().copy(screen = Screen.QUEUE, session = saved, playing = true))
+        compose.setContent { Box(Modifier.width(width.value)) { AudioTheme { AudioApp(state.value, actions) { null } } } }
+        val checked = SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, androidx.compose.ui.state.ToggleableState.On)
+        for (size in listOf(320.dp, 412.dp)) {
+            compose.runOnIdle { width.value = size; state.value = state.value.copy(screen = Screen.QUEUE, playing = true) }
+            val repeatSong = compose.onNodeWithTag("queue-repeat-song").assertIsDisplayed().assertIsEnabled()
+                .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).assert(checked)
+            val repeatQueue = compose.onNodeWithTag("queue-repeat-all").assertIsDisplayed().assertIsEnabled()
+                .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).assert(checked)
+            compose.onNodeWithContentDescription("Repeat song").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Repeat queue").assertIsDisplayed()
+            val heading = compose.onNodeWithText("Now playing").fetchSemanticsNode().boundsInRoot
+            val repeat = repeatSong.fetchSemanticsNode().boundsInRoot
+            val shuffle = compose.onNodeWithTag("queue-shuffle-up-next").fetchSemanticsNode().boundsInRoot
+            val settings = compose.onNodeWithTag("settings-gear").fetchSemanticsNode().boundsInRoot
+            val all = repeatQueue.fetchSemanticsNode().boundsInRoot
+            assertTrue(repeat.left > heading.right && kotlin.math.abs(repeat.center.y - heading.center.y) < 2f)
+            assertTrue(kotlin.math.abs(repeat.center.x - shuffle.center.x) < 2f)
+            assertTrue(all.right <= settings.left && kotlin.math.abs(all.center.y - settings.center.y) < 2f)
+            compose.onNodeWithContentDescription("Current song, playing", useUnmergedTree = true).assertIsDisplayed()
+            compose.runOnIdle { state.value = state.value.copy(playing = false) }
+            compose.onNodeWithContentDescription("Current song, paused", useUnmergedTree = true).assertIsDisplayed()
+            repeatSong.performClick()
+            repeatQueue.performClick()
+            captureOutputEvidence("repeat-queue-${size.value.toInt()}", compose.onRoot())
+            compose.runOnIdle { state.value = state.value.copy(screen = Screen.PLAYER) }
+            compose.onNodeWithContentDescription("Repeat").assertDoesNotExist()
+            compose.onNodeWithTag("queue-repeat-song").assertDoesNotExist()
+            compose.onNodeWithTag("queue-repeat-all").assertDoesNotExist()
+            val previous = compose.onNodeWithTag("player-previous").assertWidthIsAtLeast(52.dp)
+                .assertHeightIsAtLeast(52.dp).fetchSemanticsNode().boundsInRoot
+            val next = compose.onNodeWithTag("player-next").assertWidthIsAtLeast(52.dp)
+                .assertHeightIsAtLeast(52.dp).fetchSemanticsNode().boundsInRoot
+            val play = compose.onNodeWithTag("player-toggle").fetchSemanticsNode().boundsInRoot
+            val transport = compose.onNodeWithTag("player-transport").fetchSemanticsNode().boundsInRoot
+            assertTrue(previous.right <= play.left && next.left >= play.right)
+            assertTrue(kotlin.math.abs(play.center.x - transport.center.x) < 2f)
+            assertTrue(kotlin.math.abs(play.center.x - (previous.center.x + next.center.x) / 2) < 2f)
+            for (tag in listOf("player-previous-glyph", "player-next-glyph")) {
+                compose.onNodeWithTag(tag, useUnmergedTree = true).assertWidthIsAtLeast(32.dp).assertHeightIsAtLeast(32.dp)
+            }
+            captureOutputEvidence("repeat-player-${size.value.toInt()}", compose.onRoot())
+        }
+        compose.runOnIdle { assertEquals(listOf(RepeatScope.SONG, RepeatScope.QUEUE, RepeatScope.SONG, RepeatScope.QUEUE), actions.repeatToggles) }
+    }
+
+    @Test fun queueEqualizerChangesPixelsOnlyWhilePlaying() {
+        val state = mutableStateOf(playerState().copy(screen = Screen.QUEUE, playing = false))
+        compose.setContent { AudioTheme { AudioApp(state.value, actions) { null } } }
+        compose.mainClock.autoAdvance = false
+        try {
+            // The Compose test policy cancels infinite animations started with autoAdvance on.
+            compose.runOnUiThread { state.value = state.value.copy(playing = true) }
+            fun pixels(label: String): List<Color> {
+                val map = compose.onNodeWithContentDescription(label, useUnmergedTree = true).captureToImage().toPixelMap()
+                return (0 until map.height).flatMap { y -> (0 until map.width).map { x -> map[x, y] } }
+            }
+            compose.mainClock.advanceTimeBy(48)
+            val first = pixels("Current song, playing")
+            compose.mainClock.advanceTimeBy(192)
+            assertTrue("The playing icon must visibly move", first != pixels("Current song, playing"))
+            compose.runOnUiThread { state.value = state.value.copy(playing = false) }
+            compose.mainClock.advanceTimeBy(48)
+            val paused = pixels("Current song, paused")
+            compose.mainClock.advanceTimeBy(256)
+            assertEquals(paused, pixels("Current song, paused"))
+        } finally { compose.mainClock.autoAdvance = true }
     }
 
     @Test fun queueHasCollapsedActualPlayedSeparateCurrentAndUpcomingWithoutNumbers() {
@@ -1089,7 +1162,7 @@ class AudioScreensTest {
         val queue = compose.onNodeWithTag("player-queue").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue("Queue must be below the transport buttons", queue.top >= transport.bottom)
         compose.onNodeWithContentDescription("Shuffle").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Repeat").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Repeat").assertDoesNotExist()
         compose.onNodeWithTag("player-queue").performClick()
         compose.runOnIdle {
             assertEquals(listOf(Screen.QUEUE), actions.screens)
@@ -1220,7 +1293,8 @@ class AudioScreensTest {
         override fun seekTo(positionMs: Long) = Unit
         var upNextShuffles = 0
         override fun shuffleUpNext() { upNextShuffles++ }
-        override fun toggleRepeat() = Unit
+        val repeatToggles = mutableListOf<RepeatScope>()
+        override fun toggleRepeat(scope: RepeatScope, session: ListeningSession) { repeatToggles += scope }
         override fun rateSong(rating: Int) { ratings += rating }
         override fun clearError() = Unit
         override fun switchConnection(id: String) = Unit

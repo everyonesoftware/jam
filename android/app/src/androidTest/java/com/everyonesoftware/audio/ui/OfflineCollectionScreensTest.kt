@@ -189,7 +189,7 @@ class OfflineCollectionScreensTest {
         override fun previous() = Unit
         override fun seekTo(positionMs: Long) = Unit
         override fun shuffleUpNext() = Unit
-        override fun toggleRepeat() = Unit
+        override fun toggleRepeat(scope: com.everyonesoftware.audio.playback.RepeatScope, session: com.everyonesoftware.audio.data.ListeningSession) = Unit
         override fun rateSong(rating: Int) = Unit
         override fun clearError() = Unit
         override fun switchConnection(id: String) = Unit

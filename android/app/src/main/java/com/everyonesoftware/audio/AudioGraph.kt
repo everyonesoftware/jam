@@ -198,13 +198,14 @@ class AudioGraph(context: Context, updateClient: UpdateClient = UpdateClient()) 
         }
     }
 
-    suspend fun updateProgress(index: Int, positionMs: Long, repeatMode: Int, expectedConnectionId: String? = null, expectedQueueId: String? = null, expectedQueueIds: List<String>? = null, expectedOccurrences: List<Int>? = null) = lock.withLock {
+    suspend fun updateProgress(index: Int, positionMs: Long, repeatMode: Int?, expectedConnectionId: String? = null, expectedQueueId: String? = null, expectedQueueIds: List<String>? = null, expectedOccurrences: List<Int>? = null) = lock.withLock {
         val current = currentSession.value ?: return@withLock
         if (expectedConnectionId != null && current.connectionId != expectedConnectionId) return@withLock
         if (expectedQueueId != null && current.queueId != expectedQueueId) return@withLock
         if (expectedQueueIds != null && current.queue.map { it.id } != expectedQueueIds) return@withLock
         if (expectedOccurrences != null && current.occurrences != expectedOccurrences) return@withLock
-        val next = SessionRules.progress(current, index, positionMs, repeatMode)
+        // Phone checkpoints only know position; the service owns both repeat scopes.
+        val next = SessionRules.progress(current, index, positionMs, repeatMode ?: current.repeatMode)
         store.saveSession(next)
         currentSession.value = next
     }
@@ -225,5 +226,17 @@ class AudioGraph(context: Context, updateClient: UpdateClient = UpdateClient()) 
         if (next == current) return@withLock
         store.saveSession(next)
         currentSession.value = next
+    }
+
+    /** Sample the live player only after any account or queue mutation finishes. */
+    internal suspend fun changeRepeat(expectedCredentials: Credentials, queueId: String, apply: (ListeningSession) -> Int?): Boolean = lock.withLock {
+        val current = currentSession.value ?: return@withLock false
+        if (currentCredentials.value != expectedCredentials || current.connectionId != expectedCredentials.connection.id ||
+            current.queueId != queueId) return@withLock false
+        val repeat = apply(current) ?: return@withLock false
+        val next = current.copy(repeatMode = repeat)
+        store.saveSession(next)
+        currentSession.value = next
+        true
     }
 }

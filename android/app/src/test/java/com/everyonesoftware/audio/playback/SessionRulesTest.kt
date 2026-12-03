@@ -9,6 +9,13 @@ import kotlin.random.Random
 class SessionRulesTest {
     private val songs = (1..8).map { Song("song-$it", "Track $it", "Test artist") }
 
+    @Test fun `both repeat scopes survive restore progress and upcoming shuffle`() {
+        val saved = ListeningSession("server-a", "playlist-a", "Test", songs, repeatMode = 3)
+        assertEquals(3, SessionRules.restore(saved).repeatMode)
+        assertEquals(3, SessionRules.progress(saved, 1, 1234, 3).repeatMode)
+        assertEquals(3, SessionRules.shuffleUpNext(saved, Random(7)).repeatMode)
+    }
+
     @Test fun `up next shuffle preserves prefix current position identity and duplicate occurrences on every tap`() {
         val saved = ListeningSession("server-a", "playlist-a", "Test", songs + songs.first(),
             index = 2, positionMs = 42137, shuffle = true, repeatMode = 2,

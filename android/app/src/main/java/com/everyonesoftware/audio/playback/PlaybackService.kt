@@ -15,6 +15,7 @@ import com.google.common.util.concurrent.MoreExecutors
 import com.google.common.util.concurrent.SettableFuture
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -57,7 +58,10 @@ import java.util.concurrent.TimeUnit
 /** The service, never an activity or ViewModel, owns the player and its audio focus. */
 @UnstableApi
 class PlaybackService : MediaLibraryService() {
-    companion object { const val SHUFFLE_UP_NEXT = "com.everyonesoftware.audio.SHUFFLE_UP_NEXT" }
+    companion object {
+        const val SHUFFLE_UP_NEXT = "com.everyonesoftware.audio.SHUFFLE_UP_NEXT"
+        const val TOGGLE_REPEAT = "com.everyonesoftware.audio.TOGGLE_REPEAT"
+    }
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     // Final progress writes may finish after the service's observers and player have stopped.
     private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -66,6 +70,8 @@ class PlaybackService : MediaLibraryService() {
     private var librarySession: MediaLibrarySession? = null
     private var binding: QueueBinding? = null
     private var replacingQueue = false
+    // Media3 only accepts one mode. When both are on, keep the queue scope behind repeat-one.
+    private var repeatQueueWithSong = false
     private var storageError: String? = null
     private lateinit var carLibrary: CarLibrary
     private var selectionGeneration = 0L
@@ -85,6 +91,20 @@ class PlaybackService : MediaLibraryService() {
     private fun ListeningSession.key() = QueueKey(connectionId, playlistId, queue.map { it.id }, queueId, occurrences)
     private fun trusted(controller: MediaSession.ControllerInfo) =
         (controller.packageName == packageName && controller.uid == applicationInfo.uid) || controller.isTrusted
+
+    private fun repeatSetting(): Int = player.repeatMode or
+        if (player.repeatMode == Player.REPEAT_MODE_ONE && repeatQueueWithSong) RepeatScope.QUEUE.bit else 0
+
+    private fun applyRepeatSetting(setting: Int) {
+        val song = RepeatScope.SONG.isEnabled(setting)
+        val queue = RepeatScope.QUEUE.isEnabled(setting)
+        repeatQueueWithSong = song && queue
+        player.repeatMode = when {
+            song -> Player.REPEAT_MODE_ONE
+            queue -> Player.REPEAT_MODE_ALL
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -170,6 +190,7 @@ class PlaybackService : MediaLibraryService() {
             }
 
             override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
+                if (customCommand.customAction == TOGGLE_REPEAT) return future { toggleRepeat(args) }
                 if (customCommand.customAction == SHUFFLE_UP_NEXT) {
                     val expected = graph.session.value
                     val owner = binding
@@ -183,7 +204,7 @@ class PlaybackService : MediaLibraryService() {
                                 player.mediaItemCount != expected.queue.size || player.currentMediaItem?.mediaId !=
                                 expected.occurrences.getOrNull(player.currentMediaItemIndex)?.let {
                                     CarMediaIds.queued(expected.connectionId, expected.queueId, it) }) null
-                            else Triple(player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0), player.repeatMode)
+                            else Triple(player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0), repeatSetting())
                         }
                         if (changed) reconcileQueue()
                         SessionResult(SessionResult.RESULT_SUCCESS)
@@ -222,6 +243,7 @@ class PlaybackService : MediaLibraryService() {
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                         .add(SessionCommand(SHUFFLE_UP_NEXT, Bundle.EMPTY))
+                        .add(SessionCommand(TOGGLE_REPEAT, Bundle.EMPTY))
                         .add(SessionCommand(CarLibrary.SHUFFLE_PLAYLIST, Bundle.EMPTY))
                         .add(SessionCommand(CarLibrary.PLAY_COLLECTION, Bundle.EMPTY))
                         .add(SessionCommand(CarLibrary.SHUFFLE_COLLECTION, Bundle.EMPTY)).build())
@@ -236,7 +258,16 @@ class PlaybackService : MediaLibraryService() {
                 return SessionResult.RESULT_SUCCESS
             }
         }
-        val builder = MediaLibrarySession.Builder(this, player, callback)
+        val sessionPlayer = object : ForwardingPlayer(player) {
+            override fun setRepeatMode(repeatMode: Int) {
+                // Platform controllers set one exclusive mode, even if it matches the current effective mode.
+                val hiddenQueueChanged = repeatQueueWithSong && player.repeatMode == repeatMode
+                repeatQueueWithSong = false
+                super.setRepeatMode(repeatMode)
+                if (hiddenQueueChanged) persistProgress()
+            }
+        }
+        val builder = MediaLibrarySession.Builder(this, sessionPlayer, callback)
         packageManager.getLaunchIntentForPackage(packageName)?.let { intent ->
             intent.action = MainActivity.ACTION_OPEN_PLAYER
             builder.setSessionActivity(PendingIntent.getActivity(this, 0, intent,
@@ -382,7 +413,7 @@ class PlaybackService : MediaLibraryService() {
             binding = next
             storageError = null
             player.shuffleModeEnabled = false
-            player.repeatMode = saved.repeatMode.coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+            applyRepeatSetting(saved.repeatMode)
             player.setMediaItems(mediaItems, saved.index.coerceIn(saved.queue.indices), saved.positionMs.coerceAtLeast(0))
             player.prepare()
             // Cold restore is paused; an explicit play before a new queue preserves play intent.
@@ -588,21 +619,42 @@ class PlaybackService : MediaLibraryService() {
         val owner = binding ?: return null
         if (replacingQueue || player.mediaItemCount == 0 || graph.credentials.value != owner.credentials ||
             graph.session.value?.key() != owner.key) return null
-        return Progress(owner.key, player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0), player.repeatMode)
+        return Progress(owner.key, player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0), repeatSetting())
+    }
+
+    private suspend fun toggleRepeat(args: Bundle): SessionResult {
+        val scope = RepeatScope.entries.firstOrNull { it.bit == args.getInt("scope") }
+        val owner = binding
+        if (scope == null || owner == null || args.getString("connection") != owner.key.connectionId ||
+            args.getString("queue") != owner.key.queueId) {
+            return SessionResult(SessionError.ERROR_BAD_VALUE)
+        }
+        val savedRepeat = graph.changeRepeat(owner.credentials, owner.key.queueId) { saved ->
+            // Accept reordering within the same queue, but only repeat the rendered song
+            // if it is still current after the wait for the graph lock.
+            reconcileQueue()
+            if (binding?.key != saved.key()) return@changeRepeat null
+            val current = player.currentMediaItem ?: return@changeRepeat null
+            if (scope == RepeatScope.SONG && current.mediaId !=
+                CarMediaIds.queued(saved.connectionId, saved.queueId, args.getInt("occurrence", -1))) return@changeRepeat null
+            val setting = repeatSetting() xor scope.bit
+            applyRepeatSetting(setting)
+            setting
+        }
+        return SessionResult(if (savedRepeat) SessionResult.RESULT_SUCCESS else SessionError.ERROR_BAD_VALUE)
     }
 
     private suspend fun saveProgress(progress: Progress) {
-        if (graph.session.value?.key() == progress.key &&
-            graph.credentials.value?.connection?.id == progress.key.connectionId) {
-            val previousIndex = graph.session.value?.index
-            graph.updateProgress(progress.index, progress.positionMs, progress.repeatMode, progress.key.connectionId,
-                expectedQueueId = progress.key.queueId, expectedQueueIds = progress.key.ids, expectedOccurrences = progress.key.occurrences)
-            val saved = graph.session.value
-            if (previousIndex != progress.index && saved?.key() == progress.key) {
-                librarySession?.notifyChildrenChanged(CarMediaIds.QUEUE, 3, null)
-                librarySession?.notifyChildrenChanged(CarMediaIds.upcoming(saved.connectionId, saved.queueId),
-                    (saved.queue.size - saved.index - 1).coerceAtLeast(0), null)
-            }
+        if (graph.session.value?.key() != progress.key ||
+            graph.credentials.value?.connection?.id != progress.key.connectionId) return
+        val previousIndex = graph.session.value?.index
+        graph.updateProgress(progress.index, progress.positionMs, progress.repeatMode, progress.key.connectionId,
+            expectedQueueId = progress.key.queueId, expectedQueueIds = progress.key.ids, expectedOccurrences = progress.key.occurrences)
+        val saved = graph.session.value
+        if (previousIndex != progress.index && saved?.key() == progress.key) {
+            librarySession?.notifyChildrenChanged(CarMediaIds.QUEUE, 3, null)
+            librarySession?.notifyChildrenChanged(CarMediaIds.upcoming(saved.connectionId, saved.queueId),
+                (saved.queue.size - saved.index - 1).coerceAtLeast(0), null)
         }
     }
 

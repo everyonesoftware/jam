@@ -3,11 +3,15 @@ package com.everyonesoftware.audio.ui
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import com.everyonesoftware.audio.AudioApplication
 import com.everyonesoftware.audio.AudioGraph
@@ -17,6 +21,7 @@ import com.everyonesoftware.audio.data.Album
 import com.everyonesoftware.audio.data.AlbumContents
 import com.everyonesoftware.audio.data.CollectionKind
 import com.everyonesoftware.audio.data.CollectionLayout
+import com.everyonesoftware.audio.data.ListeningSession
 import com.everyonesoftware.audio.data.Playlist
 import com.everyonesoftware.audio.data.OfflineCollection
 import com.everyonesoftware.audio.data.Song
@@ -26,6 +31,7 @@ import com.everyonesoftware.audio.data.NavidromeException
 import com.everyonesoftware.audio.data.PlaylistWriteUnconfirmed
 import com.everyonesoftware.audio.data.PlaylistDeleteUnconfirmed
 import com.everyonesoftware.audio.playback.PlaybackService
+import com.everyonesoftware.audio.playback.RepeatScope
 import com.everyonesoftware.audio.playback.CarLibrary
 import com.everyonesoftware.audio.playback.CarMediaIds
 import com.everyonesoftware.audio.playback.SessionRules
@@ -668,7 +674,7 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
                     if (itemCount > 0) {
                         check(index in session.queue.indices && player.currentMediaItem?.mediaId ==
                             CarMediaIds.queued(session.connectionId, session.queueId, session.occurrences[index]))
-                        graph.updateProgress(index, player.currentPosition, player.repeatMode,
+                        graph.updateProgress(index, player.currentPosition, null,
                             session.connectionId, session.queueId, session.queue.map { it.id },
                             expectedOccurrences = session.occurrences)
                     }
@@ -1189,7 +1195,7 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
         }
     }
 
-    private fun playerCommand(action: (MediaController) -> Unit) {
+    private fun playerCommand(action: suspend (MediaController) -> Unit) {
         viewModelScope.launch {
             try { action(controller()) }
             catch (cancelled: CancellationException) { throw cancelled }
@@ -1200,7 +1206,28 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
     override fun next() = playerCommand { if (it.hasNextMediaItem()) it.seekToNextMediaItem() }
     override fun previous() = playerCommand { it.seekToPrevious() }
     override fun seekTo(positionMs: Long) = playerCommand { it.seekTo(positionMs.coerceAtLeast(0)) }
-    override fun toggleRepeat() = playerCommand { it.repeatMode = (it.repeatMode + 1) % 3 }
+    override fun toggleRepeat(scope: RepeatScope, session: ListeningSession) = playerCommand { remote ->
+        val result = sendSessionCommand(remote, PlaybackService.TOGGLE_REPEAT, Bundle().apply {
+            putString("connection", session.connectionId)
+            putString("queue", session.queueId)
+            putInt("scope", scope.bit)
+            putInt("occurrence", session.occurrences.getOrNull(session.index) ?: -1)
+        })
+        // Ignore a stale tap if playback already moved away from the rendered song or queue.
+        check(result == SessionResult.RESULT_SUCCESS || result == SessionError.ERROR_BAD_VALUE)
+    }
+
+    private suspend fun sendSessionCommand(remote: MediaController, command: String, args: Bundle): Int {
+        val future = remote.sendCustomCommand(SessionCommand(command, Bundle.EMPTY), args)
+        return suspendCancellableCoroutine { continuation ->
+            future.addListener({
+                if (continuation.isActive) {
+                    try { continuation.resume(future.get().resultCode) }
+                    catch (error: Exception) { continuation.resumeWithException(error) }
+                }
+            }, ContextCompat.getMainExecutor(getApplication()))
+        }
+    }
 
     override fun shuffleUpNext() {
         if (current.value.loading) return
@@ -1212,21 +1239,12 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
             val remote = controller()
             if (!remote.isConnected || graph.credentials.value != credentials || graph.session.value?.queueId != expected.queueId ||
                 graph.session.value?.occurrences != expected.occurrences) return@work
-            val future = remote.sendCustomCommand(androidx.media3.session.SessionCommand(PlaybackService.SHUFFLE_UP_NEXT, android.os.Bundle.EMPTY),
-                android.os.Bundle().apply {
-                    putString("connection", expected.connectionId)
-                    putString("queue", expected.queueId)
-                    putIntArray("occurrences", expected.occurrences.toIntArray())
-                })
-            val result = suspendCancellableCoroutine { continuation ->
-                future.addListener({
-                    if (continuation.isActive) {
-                        try { continuation.resume(future.get()) }
-                        catch (error: Exception) { continuation.resumeWithException(error) }
-                    }
-                }, ContextCompat.getMainExecutor(getApplication()))
-            }
-            check(result.resultCode == androidx.media3.session.SessionResult.RESULT_SUCCESS) { "The listening queue changed. Retry Shuffle Up next." }
+            val result = sendSessionCommand(remote, PlaybackService.SHUFFLE_UP_NEXT, Bundle().apply {
+                putString("connection", expected.connectionId)
+                putString("queue", expected.queueId)
+                putIntArray("occurrences", expected.occurrences.toIntArray())
+            })
+            check(result == SessionResult.RESULT_SUCCESS) { "The listening queue changed. Retry Shuffle Up next." }
         }
     }
 
@@ -1270,7 +1288,7 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
                 val controller = controller()
                 controller.pause()
                 graph.credentials.value?.connection?.id?.let {
-                    if (controller.mediaItemCount > 0) graph.updateProgress(controller.currentMediaItemIndex, controller.currentPosition, controller.repeatMode, it)
+                    if (controller.mediaItemCount > 0) graph.updateProgress(controller.currentMediaItemIndex, controller.currentPosition, null, it)
                 }
             }
             graph.activate(id)

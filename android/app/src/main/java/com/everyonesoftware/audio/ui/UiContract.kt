@@ -8,6 +8,7 @@ import com.everyonesoftware.audio.data.Playlist
 import com.everyonesoftware.audio.data.Song
 import com.everyonesoftware.audio.data.CollectionKind
 import com.everyonesoftware.audio.data.CollectionLayout
+import com.everyonesoftware.audio.playback.RepeatScope
 import com.everyonesoftware.audio.playback.output.MediaOutputState
 
 import com.everyonesoftware.audio.updates.UpdateUiState
@@ -274,7 +275,7 @@ interface AudioUiActions {
     fun previous()
     fun seekTo(positionMs: Long)
     fun shuffleUpNext()
-    fun toggleRepeat()
+    fun toggleRepeat(scope: RepeatScope, session: ListeningSession)
     fun rateSong(rating: Int)
     fun clearError()
     fun switchConnection(id: String)

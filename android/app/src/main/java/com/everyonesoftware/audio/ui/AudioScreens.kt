@@ -3,7 +3,13 @@ package com.everyonesoftware.audio.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -37,6 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -58,7 +67,9 @@ import com.everyonesoftware.audio.data.Playlist
 import com.everyonesoftware.audio.data.Song
 import com.everyonesoftware.audio.data.CollectionKind
 import com.everyonesoftware.audio.data.CollectionLayout
+import com.everyonesoftware.audio.playback.RepeatScope
 import com.everyonesoftware.audio.playback.output.OutputDeviceKind
+import kotlin.math.sin
 
 /** This is the single owner of system/cutout and keyboard insets. */
 @Composable
@@ -828,14 +839,12 @@ private fun Player(state: AudioUiState, actions: AudioUiActions, artworkUrl: (St
                 Slider(value = seeking ?: state.positionMs.coerceIn(0L, duration).toFloat(), onValueChange = { seeking = it }, onValueChangeFinished = { seeking?.let { actions.seekTo(it.toLong()) }; seeking = null }, valueRange = 0f..duration.coerceAtLeast(1L).toFloat(), enabled = duration > 0, modifier = Modifier.fillMaxWidth().testTag("player-seek").semantics { contentDescription = "Playback position" })
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Hint(timeLabel((seeking?.toLong() ?: state.positionMs).coerceAtLeast(0))); Hint(timeLabel(duration)) }
             }
-            Row(Modifier.fillMaxWidth().heightIn(min = 76.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.size(48.dp))
-                AudioIcon(Icons.Default.SkipPrevious, "Previous track", onClick = actions::previous)
+            Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).testTag("player-transport"), horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                PlayerSkip(Icons.Default.SkipPrevious, "Previous track", "player-previous", actions::previous)
                 FilledIconButton(actions::togglePlay, Modifier.size(width = 76.dp, height = 72.dp).testTag("player-toggle"), shape = RoundedCornerShape(24.dp)) {
                     Icon(if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (state.playing) "Pause" else "Resume playback", Modifier.size(34.dp))
                 }
-                AudioIcon(Icons.Default.SkipNext, "Next track", Modifier.testTag("player-next"), onClick = actions::next)
-                AudioIcon(if (session.repeatMode == 1) Icons.Default.RepeatOne else Icons.Default.Repeat, "Repeat", Modifier.semantics { stateDescription = when (session.repeatMode) { 1 -> "Repeat one"; 2 -> "Repeat all"; else -> "Off" } }, active = session.repeatMode != 0, onClick = actions::toggleRepeat)
+                PlayerSkip(Icons.Default.SkipNext, "Next track", "player-next", actions::next)
             }
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val device = state.mediaOutput.selected
@@ -862,6 +871,13 @@ private fun Player(state: AudioUiState, actions: AudioUiActions, artworkUrl: (St
     }
     if (showRating) RatingDialog(song.title, song.artist, song.userRating, state.ratingBusy, state.ratingError, attemptedRating, onRate = { attemptedRating = it; actions.rateSong(it) }, onClose = { showRating = false })
     if (showOutput) MediaOutputSheet(state.mediaOutput, actions, onClose = { showOutput = false })
+}
+
+@Composable
+private fun PlayerSkip(icon: ImageVector, label: String, tag: String, onClick: () -> Unit) {
+    IconButton(onClick, Modifier.size(52.dp).testTag(tag)) {
+        Icon(icon, label, Modifier.size(32.dp).testTag("$tag-glyph"))
+    }
 }
 
 internal fun outputDeviceIcon(kind: OutputDeviceKind?): ImageVector = when (kind) {
@@ -965,9 +981,15 @@ private fun Settings(state: AudioUiState, actions: AudioUiActions, home: Screen)
 @Composable
 private fun Queue(state: AudioUiState, actions: AudioUiActions, artworkUrl: (String?) -> String?) {
     val session = state.session
+    val canRepeat = !state.loading && session != null && state.connection?.id == session.connectionId &&
+        session.index in session.queue.indices
     var playedOpen by rememberSaveable(session?.connectionId, session?.queueId) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        Header("Queue", session?.playlistName.orEmpty(), back = { actions.showScreen(Screen.PLAYER) })
+        Header("Queue", session?.playlistName.orEmpty(), beforeSettings = {
+            if (session?.queue?.isNotEmpty() == true) {
+                QueueRepeat(RepeatScope.QUEUE, session.repeatMode, canRepeat) { actions.toggleRepeat(RepeatScope.QUEUE, session) }
+            }
+        }, back = { actions.showScreen(Screen.PLAYER) })
         LazyColumn(Modifier.weight(1f).testTag("queue-songs"), contentPadding = PaddingValues(bottom = 12.dp)) {
             if (session == null || session.queue.isEmpty()) item { Hint("No listening queue yet.") }
             else {
@@ -986,7 +1008,12 @@ private fun Queue(state: AudioUiState, actions: AudioUiActions, artworkUrl: (Str
                         QueueSong(state, session, session.playedIndices[visit], false, actions, artworkUrl, "played-$visit")
                     }
                 }
-                item("current-label") { Text("Now playing", Modifier.padding(top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall) }
+                item("current-label") {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { Text("Now playing", style = MaterialTheme.typography.titleSmall) }
+                        QueueRepeat(RepeatScope.SONG, session.repeatMode, canRepeat) { actions.toggleRepeat(RepeatScope.SONG, session) }
+                    }
+                }
                 item("current") { QueueSong(state, session, session.index, true, actions, artworkUrl, "current") }
                 item("up-next") {
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1009,6 +1036,21 @@ private fun Queue(state: AudioUiState, actions: AudioUiActions, artworkUrl: (Str
 }
 
 @Composable
+private fun QueueRepeat(scope: RepeatScope, mode: Int, enabled: Boolean, onClick: () -> Unit) {
+    val song = scope == RepeatScope.SONG
+    val checked = scope.isEnabled(mode)
+    IconToggleButton(checked, { onClick() }, Modifier.size(48.dp).testTag(if (song) "queue-repeat-song" else "queue-repeat-all"),
+        enabled = enabled) {
+        val selected = checked && enabled
+        Box(Modifier.size(36.dp).then(if (selected) Modifier.background(MaterialTheme.colorScheme.primary, CircleShape) else Modifier),
+            contentAlignment = Alignment.Center) {
+            Icon(if (song) Icons.Default.RepeatOne else Icons.Default.Repeat, if (song) "Repeat song" else "Repeat queue",
+                tint = if (selected) MaterialTheme.colorScheme.onPrimary else LocalContentColor.current)
+        }
+    }
+}
+
+@Composable
 private fun QueueSong(state: AudioUiState, session: com.everyonesoftware.audio.data.ListeningSession, index: Int, current: Boolean, actions: AudioUiActions, artworkUrl: (String?) -> String?, tag: String) {
     val song = session.queue.getOrNull(index) ?: return
     Row(Modifier.fillMaxWidth().heightIn(min = 76.dp)
@@ -1022,10 +1064,31 @@ private fun QueueSong(state: AudioUiState, session: com.everyonesoftware.audio.d
                 SavedTitle(song.title, song.id in state.storage.downloadedSongs, MaterialTheme.typography.titleMedium, maxLines = 2)
                 Hint(song.artist)
             }
-            if (current) Icon(Icons.Default.GraphicEq, "Current song", tint = MaterialTheme.colorScheme.primary)
+            if (current) QueueEqualizer(state.playing)
             else Hint(timeLabel(song.durationSeconds * 1000L))
         }
         SongDeviceMenu(state, actions, song)
+    }
+}
+
+@Composable
+private fun QueueEqualizer(playing: Boolean) {
+    val phase = if (playing) rememberInfiniteTransition(label = "Queue equalizer").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1_600, easing = LinearEasing)), label = "Bar phase",
+    ) else null
+    val color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(Modifier.size(24.dp).semantics { contentDescription = if (playing) "Current song, playing" else "Current song, paused" }) {
+        val cycle = phase?.value ?: 0f // Read the animation in the draw phase, not in composition.
+        val barWidth = size.width / 12f
+        val radius = CornerRadius(barWidth / 2f)
+        for (bar in 0..4) {
+            val peak = 1f - kotlin.math.abs(bar - 2) * .28f
+            val pulse = if (playing) .66f + .31f * sin((cycle * (bar % 2 + 1) + bar * .19f) * (2 * Math.PI)).toFloat() else .32f
+            val height = size.height * peak * pulse
+            drawRoundRect(color, Offset(size.width * (.125f + .1875f * bar) - barWidth / 2f, (size.height - height) / 2f),
+                Size(barWidth, height), radius)
+        }
     }
 }
 

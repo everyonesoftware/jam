@@ -254,6 +254,52 @@ class AndroidAutoTest {
         assertTrue(children(children(CarMediaIds.QUEUE)[0].mediaId).isEmpty())
     }
 
+    @Test fun repeatScopesPersistIndependentlyWhileMedia3RepeatsSongBeforeQueue() {
+        val saved = requireNotNull(graph.session.value)
+        fun toggle(scope: Int, queueId: String = saved.queueId, occurrence: Int = saved.occurrences.first()): Int {
+            val args = Bundle().apply {
+                putString("connection", saved.connectionId)
+                putString("queue", queueId)
+                putInt("occurrence", occurrence)
+                putInt("scope", scope)
+            }
+            return onMain { browser.sendCustomCommand(SessionCommand("com.everyonesoftware.audio.TOGGLE_REPEAT", Bundle.EMPTY), args) }
+                .get(15, TimeUnit.SECONDS).resultCode
+        }
+        fun verify(setting: Int, playerMode: Int) {
+            until { graph.session.value?.repeatMode == setting && onMain { browser.repeatMode == playerMode } }
+            assertEquals(setting, runBlocking { graph.store.session(saved.connectionId) }?.repeatMode)
+        }
+        assertEquals(0, toggle(2))
+        verify(2, Player.REPEAT_MODE_ALL)
+        assertEquals(0, toggle(1))
+        verify(3, Player.REPEAT_MODE_ONE)
+        assertTrue(toggle(2, queueId = "obsolete queue") < 0)
+        assertTrue(toggle(1, occurrence = saved.occurrences.last()) < 0)
+        verify(3, Player.REPEAT_MODE_ONE)
+
+        val restored = com.everyonesoftware.audio.AudioGraph(app)
+        runBlocking { restored.activate(saved.connectionId) }
+        assertEquals(3, restored.session.value?.repeatMode)
+
+        // An explicit platform command replaces the setting, even when its effective mode is unchanged.
+        onMain { browser.repeatMode = Player.REPEAT_MODE_ONE }
+        verify(1, Player.REPEAT_MODE_ONE)
+        assertEquals(0, toggle(2))
+        verify(3, Player.REPEAT_MODE_ONE)
+        assertEquals(0, toggle(2))
+        verify(1, Player.REPEAT_MODE_ONE)
+        assertEquals(0, toggle(2))
+        verify(3, Player.REPEAT_MODE_ONE)
+        assertEquals(0, toggle(1))
+        verify(2, Player.REPEAT_MODE_ALL)
+        onMain { browser.seekTo(saved.queue.lastIndex, 0); browser.seekToNextMediaItem() }
+        until { onMain { browser.currentMediaItemIndex == 0 } }
+        assertEquals(saved.queueId, graph.session.value?.queueId)
+        onMain { browser.repeatMode = Player.REPEAT_MODE_OFF }
+        verify(0, Player.REPEAT_MODE_OFF)
+    }
+
     @Test fun upNextShuffleRetainsActiveMediaDuplicatesHistoryAndPausedRestore() {
         val store = androidx.lifecycle.ViewModelStore()
         val model = onMain { com.everyonesoftware.audio.ui.AudioViewModel(app, graph).also { store.put("up-next", it) } }
