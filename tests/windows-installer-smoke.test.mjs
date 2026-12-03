@@ -22,9 +22,15 @@ test('uses pinned supported silent CLI and bounded processes, not package extrac
   assert.doesNotMatch(source(), /Expand-Archive|7z\s+x|--no-activate|--skip-install/);
 });
 
-test('requires a real visible Music window owned by the installed executable and responsive to WM_NULL', () => {
-  includes(source(), ['EnumWindows', 'GetWindowThreadProcessId', 'IsWindowVisible', 'GetWindowText', 'GetWindowRect', 'SendMessageTimeout', 'SMTO_ABORTIFHUNG', 'OpenInputDesktop', 'SwitchDesktop', 'UserInteractive', 'SessionId', "$title -eq 'Music'", 'ExecutablePath', 'WindowTimeoutSeconds', 'stableSamples', 'window.json']);
+test('requires a real visible Jam window owned by the installed executable and responsive to WM_NULL', () => {
+  includes(source(), ['EnumWindows', 'GetWindowThreadProcessId', 'IsWindowVisible', 'GetWindowText', 'GetWindowRect', 'SendMessageTimeout', 'SMTO_ABORTIFHUNG', 'OpenInputDesktop', 'SwitchDesktop', 'UserInteractive', 'SessionId', "$title -ceq 'Jam'", 'ExecutablePath', 'WindowTimeoutSeconds', 'stableSamples', 'window.json']);
   assert.doesNotMatch(source(), /MainWindowHandle\s*-ne\s*0\s*\)\s*\{\s*(return|exit\s+0)/);
+});
+
+test('fresh installer checks Jam registration and its owned shortcut while guarding legacy links', () => {
+  const text = source();
+  includes(text, ["Uninstall\\MusicWindows'", "@('Jam', 'Music', 'MusicWindows')", "$registration.DisplayName -cne 'Jam'"]);
+  assert.match(text, /GetFileName\(\$_\.path\) -ceq 'Jam\.lnk'\s+-and\s+\$_\.target -ieq \$appExe/);
 });
 
 test('captures a validated screenshot and structured success only after uninstall verification', () => {

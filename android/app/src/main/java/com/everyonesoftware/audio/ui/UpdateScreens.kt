@@ -85,7 +85,7 @@ internal fun Updates(state: AudioUiState, actions: AudioUiActions) {
             }
             if (update.stage == UpdateStage.CHECKING) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                UpdateHint("You can keep listening while Music checks.")
+                UpdateHint("You can keep listening while Jam checks.")
             }
             if (update.stage == UpdateStage.IDLE && update.lastCheckedAt != null && release == null && update.error == null) {
                 Surface(
@@ -135,7 +135,7 @@ internal fun Updates(state: AudioUiState, actions: AudioUiActions) {
                         UpdateHint("Pause playback before continuing. The update will not pause your music automatically.")
                         UpdateButton("Pause playback", "updates-pause", actions::pauseForUpdate)
                     } else {
-                        if (update.installPermissionRequired) UpdateHint("Android needs your permission for Music to install updates. Allow this in system settings, return here, then tap Install update again.")
+                        if (update.installPermissionRequired) UpdateHint("Android needs your permission for Jam to install updates. Allow this in system settings, return here, then tap Install update again.")
                         UpdateButton(if (update.installPermissionRequired) "Allow installations" else "Install update", "updates-install") { confirmInstall = true }
                     }
                 }
@@ -146,10 +146,10 @@ internal fun Updates(state: AudioUiState, actions: AudioUiActions) {
     if (confirmInstall && update.stage == UpdateStage.READY && !state.playing && release != null) {
         AlertDialog(
             onDismissRequest = { confirmInstall = false },
-            title = { Text(if (update.installPermissionRequired) "Allow installations?" else "Install Music ${release.version}?") },
+            title = { Text(if (update.installPermissionRequired) "Allow installations?" else "Install Jam ${release.version}?") },
             text = { Text(if (update.installPermissionRequired)
-                "Android settings will open so you can allow Music to install updates. Return here afterward and tap Install update again. This does not install the update."
-            else "Music will close during installation. Your queue and position are preserved, and playback stays paused. Android will ask you to confirm the update.") },
+                "Android settings will open so you can allow Jam to install updates. Return here afterward and tap Install update again. This does not install the update."
+            else "Jam will close during installation. Your queue and position are preserved, and playback stays paused. Android will ask you to confirm the update.") },
             confirmButton = {
                 TextButton({
                     confirmInstall = false
@@ -177,7 +177,7 @@ private fun UpdateOffer(update: UpdateUiState) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Update available", Modifier.padding(end = 12.dp).testTag("updates-available-label"), style = MaterialTheme.typography.titleMedium)
-            Text("Music ${release.version}", Modifier.testTag("updates-offered-version"), style = MaterialTheme.typography.titleMedium)
+            Text("Jam ${release.version}", Modifier.testTag("updates-offered-version"), style = MaterialTheme.typography.titleMedium)
         }
         val detail = changelog?.let { "${it.count} ${if (it.count == 1) "change" else "changes"}" } ?: "Unavailable"
         UpdateDisclosure("What’s new", "updates-changelog", expanded, detail = detail) { expanded = !expanded }

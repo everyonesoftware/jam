@@ -48,7 +48,7 @@ def build_plan(root, output, info):
          '-p:WindowsAppSDKSelfContained=true', '-p:ContinuousIntegrationBuild=true', '-p:Version=' + info['version'],
          '-p:InformationalVersion=' + info['version'] + '+' + info['sha'], '-o', str(publish)],
         ['dotnet', 'tool', 'run', 'vpk', '--', '[win]', 'pack', '--packId', 'MusicWindows', '--packVersion', info['version'],
-         '--packDir', str(publish), '--mainExe', 'Music.exe', '--packTitle', 'Music', '--packAuthors', 'Everyone Software',
+         '--packDir', str(publish), '--mainExe', 'Music.exe', '--packTitle', 'Jam', '--packAuthors', 'Everyone Software',
          '--runtime', 'win-x64', '--channel', 'win-x64', '--framework', 'vcredist143-x64', '--noPortable', '--delta', 'None',
          '--shortcuts', 'StartMenuRoot', '--outputDir', str(releases), '--yes', '--skip-updates'],
     ]

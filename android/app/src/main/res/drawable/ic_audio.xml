@@ -1,4 +1,10 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
-    <path android:fillColor="#1C211F" android:pathData="M0,0h48v48h-48z" />
-    <path android:fillColor="#C0D7AE" android:pathData="M12,18h4v12h-4zM20,10h4v28h-4zM28,14h4v20h-4zM36,21h4v6h-4z" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="104" android:viewportHeight="104">
+    <path android:fillColor="@color/audio_icon_background"
+        android:pathData="M24 0h56a24 24 0 0 1 24 24v56a24 24 0 0 1-24 24H24A24 24 0 0 1 0 80V24A24 24 0 0 1 24 0z" />
+    <path android:fillColor="#FFF0C9" android:pathData="M33 20h38a6 6 0 0 1 6 6v8H27v-8a6 6 0 0 1 6-6z" />
+    <path android:fillColor="#F99197" android:pathData="M31 39h42l6 10v29a10 10 0 0 1-10 10H35a10 10 0 0 1-10-10V49z" />
+    <path android:fillColor="#FFF0C9" android:pathData="M39 49h26a7 7 0 0 1 7 7v15a7 7 0 0 1-7 7H39a7 7 0 0 1-7-7V56a7 7 0 0 1 7-7z" />
+    <path android:fillColor="#762747" android:pathData="M53 54v11a7 4.6 0 1 0 4 4V61l7-2v-6z" />
+    <path android:strokeColor="#F9AB78" android:strokeWidth="2.5" android:strokeLineCap="round"
+        android:pathData="M38 24v6M47 24v6M57 24v6M66 24v6" />
 </vector>

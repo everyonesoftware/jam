@@ -8,7 +8,7 @@ import { basename, join } from 'node:path';
 import { main } from '../scripts/publish-android-release.mjs';
 
 const repo = 'owner/music', sha = 'a'.repeat(40), tag = 'v0.1.3', apk = 'Music-0.1.3.apk';
-const title = 'Music 0.1.3';
+const title = 'Jam 0.1.3';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const missing = { status: 1, stderr: 'HTTP 404' };
 const ok = body => ({ status: 0, stdout: JSON.stringify(body) });

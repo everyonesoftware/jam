@@ -1,7 +1,9 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <!-- White alpha-only equalizer for notification small icons and car attribution. -->
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M3,8h3v8h-3zM8,2h3v20h-3zM13,5h3v14h-3zM18,10h3v4h-3z" />
+    android:viewportWidth="86" android:viewportHeight="86">
+    <!-- White alpha-only jar with a cutout note for notification and car tinting. -->
+    <group android:translateX="-9" android:translateY="-11">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M33 20h38a6 6 0 0 1 6 6v8H27v-8a6 6 0 0 1 6-6zM31 39h42l6 10v29a10 10 0 0 1-10 10H35a10 10 0 0 1-10-10V49zM53 51v13a8 5 0 1 0 5 5v-8l8-2v-9z" />
+    </group>
 </vector>

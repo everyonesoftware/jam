@@ -15,7 +15,7 @@ test('Music mounts the published shared Updates panel without a parallel local s
   assert.match(shell, /<ContentControl x:Name="UpdatesPanelHost" HorizontalContentAlignment="Stretch" IsTabStop="False"\s*\/>/);
   assert.doesNotMatch(shell, /x:Name="(?:VersionText|CheckUpdatesButton|UpdateTitle|UpdateStatus|UpdateOfferedVersion|UpdateProgress|UpdateActions|DownloadUpdateButton|RestartUpdateButton)"/);
   assert.match(panel, /using SharedUpdatesPanel = EveryoneSoftware\.WindowsCommon\.WindowsUpdatesPanel;/);
-  assert.match(panel, /new SharedUpdatesPanel\("Music", installedVersion\);/);
+  assert.match(panel, /new SharedUpdatesPanel\("Jam", installedVersion\);/);
   assert.match(panel, /FindName\("UpdatesPanelHost"\)\)\.Content = panel\.View;/);
 });
 

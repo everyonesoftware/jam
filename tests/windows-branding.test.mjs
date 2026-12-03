@@ -44,13 +44,27 @@ function pngPixels(bytes, size) {
     if (bytes.toString('ascii', offset + 4, offset + 8) === 'IDAT') chunks.push(bytes.subarray(offset + 8, offset + 8 + length));
     offset += length + 12;
   }
+  const stride = size * 4;
   const raw = inflateSync(Buffer.concat(chunks));
-  assert.equal(raw.length, size * (size * 4 + 1));
-  for (let row = 0; row < size; row++) assert.equal(raw[row * (size * 4 + 1)], 0);
-  return (x, y) => [...raw.subarray(y * (size * 4 + 1) + 1 + x * 4, y * (size * 4 + 1) + 5 + x * 4)];
+  assert.equal(raw.length, size * (stride + 1));
+  const pixels = Buffer.alloc(size * stride);
+  for (let row = 0; row < size; row++) {
+    const filter = raw[row * (stride + 1)];
+    assert.ok(filter <= 4);
+    for (let x = 0; x < stride; x++) {
+      const i = row * stride + x;
+      const left = x >= 4 ? pixels[i - 4] : 0;
+      const up = row ? pixels[i - stride] : 0;
+      const diagonal = row && x >= 4 ? pixels[i - stride - 4] : 0;
+      const distances = [Math.abs(up - diagonal), Math.abs(left - diagonal), Math.abs(left + up - 2 * diagonal)];
+      const paeth = [left, up, diagonal][distances.indexOf(Math.min(...distances))];
+      pixels[i] = raw[row * (stride + 1) + x + 1] + [0, left, up, (left + up) >> 1, paeth][filter];
+    }
+  }
+  return (x, y) => [...pixels.subarray(y * stride + x * 4, y * stride + x * 4 + 4)];
 }
 
-test('generator creates a deterministic multi-size ICO from Android equalizer artwork', () => {
+test('generator creates a deterministic multi-size Jam icon from Android artwork', () => {
   const generator = new URL('scripts/generate-windows-icons.mjs', root);
   assert.ok(existsSync(generator), 'Android-to-Windows icon generator is missing');
   const output = mkdtempSync(join(tmpdir(), 'music-branding-'));
@@ -68,14 +82,15 @@ test('generator creates a deterministic multi-size ICO from Android equalizer ar
       assert.equal(ico.readUInt16LE(offset + 6), 32);
       const bytes = ico.subarray(ico.readUInt32LE(offset + 12), ico.readUInt32LE(offset + 12) + ico.readUInt32LE(offset + 8));
       const pixel = pngPixels(bytes, size);
-      assert.deepEqual(pixel(0, 0), [28, 33, 31, 255]);
-      // Sample all four bars and both gaps, using Android's original 108dp viewport.
-      for (const [x, y] of [[30, 54], [46, 54], [62, 54], [78, 54]]) {
-        const actual = pixel(Math.floor(x * size / 108), Math.floor(y * size / 108));
-        if (size >= 32) assert.deepEqual(actual, [192, 215, 174, 255]);
-        else assert.ok(actual[0] > 90 && actual[1] > 100 && actual[3] === 255, 'small equalizer bars must survive antialiasing');
+      const at = (x, y) => pixel(Math.floor(x * size / 104), Math.floor(y * size / 104));
+      assert.equal(pixel(0, 0)[3], 0);
+      assert.deepEqual(at(16, 51), [118, 39, 71, 255], 'berry tile');
+      assert.deepEqual(at(42, 57), [255, 240, 201, 255], 'cream jar label at launcher size');
+      if (size >= 32) {
+        assert.deepEqual(at(52, 82), [249, 145, 151, 255], 'pink jar');
+        const note = at(55, 62);
+        assert.ok(note[0] < 175 && note[1] < 115 && note[3] === 255, 'musical note remains visible after antialiasing');
       }
-      assert.deepEqual(pixel(Math.floor(54 * size / 108), Math.floor(20 * size / 108)), [28, 33, 31, 255]);
     }
     for (const name of ['Music.ico', 'Music.png', 'Music.svg']) {
       assert.deepEqual(readFileSync(join(output, name)), readFileSync(new URL(`apps/windows/Music.App/Assets/${name}`, root)), `${name} is stale; regenerate it`);
@@ -83,6 +98,7 @@ test('generator creates a deterministic multi-size ICO from Android equalizer ar
     pngPixels(readFileSync(join(output, 'Music.png')), 256);
     const svg = readFileSync(join(output, 'Music.svg'), 'utf8');
     const android = readFileSync(new URL('android/app/src/main/res/drawable/ic_audio_foreground.xml', root), 'utf8');
-    assert.ok(svg.includes(android.match(/android:pathData="([^"]+)"/)[1]), 'SVG must preserve the actual Android path');
+    const artPaths = source => [...source.matchAll(/(?:android:pathData|\bd)="([^"]+)"/g)].map(match => match[1]);
+    assert.deepEqual(artPaths(svg), artPaths(android), 'SVG must preserve every Android artwork path');
   } finally { rmSync(output, { recursive: true, force: true }); }
 });

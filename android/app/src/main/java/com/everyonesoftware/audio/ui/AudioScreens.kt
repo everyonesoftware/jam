@@ -10,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -54,6 +55,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -62,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.everyonesoftware.audio.R
 import com.everyonesoftware.audio.data.Album
 import com.everyonesoftware.audio.data.Playlist
 import com.everyonesoftware.audio.data.Song
@@ -232,8 +235,8 @@ private fun Welcome(actions: AudioUiActions) {
     Column(Modifier.fillMaxSize().padding(vertical = 16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { SettingsGear() }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Hint("WELCOME TO MUSIC")
-            Icon(Icons.Default.GraphicEq, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
+            Hint("WELCOME TO JAM")
+            Image(painterResource(R.drawable.ic_audio), contentDescription = null, modifier = Modifier.size(64.dp).testTag("welcome-logo"))
             Text("Your music.\nRight where\nyou left it.", style = MaterialTheme.typography.headlineLarge)
             Text("A personal player for the music on your Navidrome server.")
             HorizontalDivider()
@@ -257,7 +260,7 @@ private fun Connect(state: AudioUiState, actions: AudioUiActions, home: Screen) 
     Column(Modifier.fillMaxSize()) {
         Header("Connect your server", "Navidrome account", back = { actions.showScreen(home) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Hint("Use your Navidrome account. You don’t need to create a Music account.")
+            Hint("Use your Navidrome account. You don’t need to create a Jam account.")
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("connect-name"), enabled = !state.loading, label = { Text("Connection name (optional)") }, singleLine = true)
             OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth().testTag("connect-server-url"), enabled = !state.loading, label = { Text("Server address") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), singleLine = true)
             Hint("Use the server’s base address, including a subpath if needed.")
@@ -934,7 +937,7 @@ private fun Settings(state: AudioUiState, actions: AudioUiActions, home: Screen)
                 Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Updates", style = MaterialTheme.typography.titleMedium)
-                        Hint(if (state.updates.release != null) "A new version is available" else "Music ${state.updates.installedVersion}")
+                        Hint(if (state.updates.release != null) "A new version is available" else "Jam ${state.updates.installedVersion}")
                     }
                     Icon(Icons.Default.ChevronRight, null)
                 }

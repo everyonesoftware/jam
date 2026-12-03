@@ -25,6 +25,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>Music.App</RootNamespace>
     <AssemblyName>Music</AssemblyName>
+    <Product>Jam</Product>
+    <AssemblyTitle>Jam</AssemblyTitle>
     <Version>0.1.0</Version>
     <PublishTrimmed>false</PublishTrimmed>
     <MusicTrimmed Condition="'$(MusicTrimmed)' == ''">false</MusicTrimmed>

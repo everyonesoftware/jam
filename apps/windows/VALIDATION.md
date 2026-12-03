@@ -1,4 +1,9 @@
-# Windows implementation checkpoint — validation
+# Jam for Windows — validation
+
+## Jam branding and upgrade compatibility
+
+- [ ] On a disposable Windows account, use the installer smoke gate to verify the **Jam** window, Apps & Features entry and Start menu shortcut targeting `current\Music.exe`. Inspect the custom title bar in the retained screenshot; check setup, taskbar and Start menu icons separately on Windows.
+- [ ] Update a previous Music install in place. Verify the same install and profile paths, working saved credentials, paused queue/position, view settings and saved songs. Verify the controlled Start menu shortcut changes from Music to Jam; existing user-pinned shortcuts should be checked separately. The trimming fixture models a legacy package title but is not a test against a published historical build.
 
 ## Playlist deletion
 
@@ -697,7 +702,7 @@ At this checkpoint, the repository-wide `npm test` passed mockup, workflow, onbo
 
 ## Windows acceptance — not yet executed
 
-The installer release workflow now includes an automated install → responsive native-window launch with screenshot → uninstall gate before publication. Relevant `main` pushes publish an unsigned Windows prerelease only when that gate succeeds. Read the exact hosted run and its `music-windows-smoke-<sha>` evidence for results; the local contract suite is not a native acceptance pass.
+The installer release workflow runs an automated install → responsive native-window launch with screenshot → uninstall gate before publication. Relevant `main` pushes publish unsigned Windows assets to the shared stable release only when that gate succeeds. Read the exact hosted run and its `music-windows-smoke-<sha>` evidence for results; the local contract suite is not a native acceptance pass.
 
 Prior automation checks for this gate included **11 Node tests passed, 0 skipped** with PowerShell available, plus Windows/Android tooling tests. Those historical results are not the current run. See the UI/branding/updater section above for current results, skips, and the exact independently reproduced browser failure. No browser assertions were weakened.
 

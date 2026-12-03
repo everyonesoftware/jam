@@ -4,7 +4,7 @@ public sealed class PlaylistWriteUncertainException() : IOException(
     "The server did not confirm this edit. Check the playlist before submitting it again; retrying could create duplicates.");
 
 public sealed class PlaylistSourceChangedException() : IOException(
-    "Music could not verify the same songs. Reload the selection and review it before trying again. Nothing was submitted.");
+    "Jam could not verify the same songs. Reload the selection and review it before trying again. Nothing was submitted.");
 
 /// <summary>One immutable edit. Once acknowledged, retry only the read of that exact destination.</summary>
 public sealed class PlaylistEdit

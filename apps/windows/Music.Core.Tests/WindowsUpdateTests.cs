@@ -170,6 +170,7 @@ public sealed class WindowsUpdateTests
         using var controller = new WindowsUpdateController(backend, () => Task.CompletedTask);
         await controller.CheckAsync();
         Assert.Equal(WindowsUpdatePhase.NotInstalled, controller.Status.Phase);
+        Assert.StartsWith("Install Jam using the Windows installer", controller.Status.Message);
         Assert.Equal(0, backend.Checks);
     }
 
@@ -255,12 +256,15 @@ public sealed class WindowsUpdateTests
         var backend = new Backend();
         using var controller = new WindowsUpdateController(backend, () => Task.CompletedTask);
         await controller.CheckAsync();
+        Assert.Equal("Jam 0.1.20", controller.Status.Message);
         await controller.DownloadAsync();
+        Assert.Equal("Jam 0.1.20 is downloaded.", controller.Status.Message);
         backend.CheckError = fail;
         await controller.CheckAsync();
         Assert.Equal(WindowsUpdatePhase.Ready, controller.Status.Phase);
         Assert.Equal(2, backend.Checks);
         if (fail) Assert.Contains("Could not check", controller.Status.Message);
+        else Assert.Equal("Jam 0.1.20 is downloaded.", controller.Status.Message);
         await controller.RestartAsync();
         Assert.Equal(1, backend.Applies);
         Assert.Equal(1, backend.Downloads);
@@ -278,6 +282,7 @@ public sealed class WindowsUpdateTests
         var check = controller.CheckAsync();
         await controller.CheckAsync();
         Assert.Equal(WindowsUpdatePhase.Downloading, controller.Status.Phase);
+        Assert.Equal("Jam 0.1.20…", controller.Status.Message);
         Assert.Equal(1, backend.Checks);
         pending.SetResult();
         await Task.WhenAll(download, check);

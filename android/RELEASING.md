@@ -1,4 +1,4 @@
-# Music APK releases and Git-count versions
+# Jam Android releases and Git-count versions
 
 Workflow: `.github/workflows/ci.yml`, with five jobs: `validate`, `browser-prototypes`, `android`, `windows`, `release`. Browser-prototype checks run selectively after validation, in parallel with native builds; publication waits for selected browser checks to pass.
 
@@ -35,7 +35,7 @@ Before this repository has its first commit, local debug builds retain `0.1.0` w
 
 ## One-time signing setup
 
-Music is the renamed native Audio app, not a new application ID. Keep `com.everyonesoftware.audio`, the existing signing key/configuration (including `AUDIO_*` variables and `audio-release.jks` filenames), and local data identifiers unchanged to support existing-install updates. The display name and release APK filenames change; they do not require a new key or data reset.
+Jam is the display name for the existing Android app, not a new application ID. Keep `com.everyonesoftware.audio`, the existing signing configuration (including `AUDIO_*` variables and `audio-release.jks` filenames), and local data identifiers unchanged to support existing-install updates. Keep the existing `Music-<versionName>.apk` filenames and update URLs for compatibility with older clients. The new display name requires neither a new key nor a data reset.
 
 Configure the following signing secrets before the first hosted build. Until configured, the workflow deliberately fails with the missing secret names rather than publishing an unsigned APK or generating a new key each run.
 

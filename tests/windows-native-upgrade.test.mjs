@@ -52,6 +52,19 @@ test('native orchestration checks the real shipping installer and an installed u
 });
 
 const hasPowerShell = spawnSync('pwsh', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.ToString()'], { encoding: 'utf8' }).status === 0;
+test('native upgrade checks legacy Music registration and shortcut become Jam in the same install', () => {
+  const source = read('scripts/test-windows-trimmed-native.ps1');
+  assert.match(source, /'--packId', 'MusicWindows'[\s\S]*?'--mainExe', 'Music\.exe', '--packTitle', \$PackTitle/);
+  assert.match(source, /Build-Package 'trimmed' '0\.1\.32001' \$true \$false 'Jam'/);
+  assert.match(source, /Build-Package 'native-baseline' '0\.1\.32000' \$false \$true 'Music'/);
+  assert.match(source, /Build-Package 'native-upgrade' '0\.1\.32001' \$true \$true 'Jam'/);
+  assert.match(source, /\$before\.DisplayName -cne 'Music'/);
+  assert.match(source, /GetFileName\(\$_\.path\) -ceq 'Music\.lnk'/);
+  assert.match(source, /\$after\.DisplayName -cne 'Jam'/);
+  assert.match(source, /GetFileName\(\$_\.path\) -ceq 'Jam\.lnk'/);
+  assert.match(source, /GetFileName\(\$_\.path\) -ieq 'Music\.lnk'/);
+});
+
 test('native upgrade script parses with the real PowerShell parser', { skip: !hasPowerShell && 'pwsh is not installed' }, () => {
   const script = fileURLToPath(new URL('scripts/test-windows-trimmed-native.ps1', root));
   const result = spawnSync('pwsh', ['-NoProfile', '-Command',

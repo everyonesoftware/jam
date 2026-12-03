@@ -140,7 +140,7 @@
     </Style>
   </Grid.Resources>
   <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="*"/><RowDefinition Height="112"/></Grid.RowDefinitions>
-  <Border x:Name="TitleBar" Background="#242c28" Padding="18,0,150,0"><StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"><Image x:Name="AppIcon" Width="22" Height="22" IsHitTestVisible="False"/><TextBlock Text="Music" VerticalAlignment="Center"/></StackPanel></Border>
+  <Border x:Name="TitleBar" Background="#242c28" Padding="18,0,150,0"><StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"><Image x:Name="AppIcon" Width="22" Height="22" IsHitTestVisible="False"/><TextBlock Text="Jam" VerticalAlignment="Center"/></StackPanel></Border>
   <Grid Grid.Row="1">
     <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <Grid Background="#242c28" Padding="12,22,12,16">

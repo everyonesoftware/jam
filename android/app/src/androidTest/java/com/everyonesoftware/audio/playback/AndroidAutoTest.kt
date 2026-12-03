@@ -178,8 +178,8 @@ class AndroidAutoTest {
         val result = onMain { browser.getLibraryRoot(null) }.get(15, TimeUnit.SECONDS)
         assertEquals("Auto must expose a real library root", 0, result.resultCode)
         val item = requireNotNull(result.value)
-        assertEquals("Music", item.mediaMetadata.title.toString())
-        assertEquals("Music", app.packageManager.getApplicationLabel(app.applicationInfo).toString())
+        assertEquals("Jam", item.mediaMetadata.title.toString())
+        assertEquals("Jam", app.packageManager.getApplicationLabel(app.applicationInfo).toString())
         return item
     }
     private fun children(id: String, page: Int = 0, size: Int = 100): List<MediaItem> {

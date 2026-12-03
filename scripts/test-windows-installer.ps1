@@ -3,7 +3,7 @@
 .SYNOPSIS
 Fail-closed native Windows install / visible-window / uninstall acceptance gate.
 .DESCRIPTION
-Run only on a disposable, unlocked interactive Windows account with no existing Music
+Run only on a disposable, unlocked interactive Windows account with no existing Jam or Music
 installation/profile. Requires PowerShell 7.2+. EvidenceDirectory must be empty/new.
 No package extraction, process-only success, or headless fallback is allowed.
 Pinned primary references for velopack/1.2.161 (not latest-version CLI assumptions):
@@ -112,7 +112,7 @@ function Get-StartMenuLinks {
             foreach ($file in Get-ChildItem -LiteralPath $root -Filter '*.lnk' -Recurse -File) {
                 $link = $shell.CreateShortcut($file.FullName)
                 try {
-                    if ($file.BaseName -in @('Music', 'MusicWindows') -or
+                    if ($file.BaseName -in @('Jam', 'Music', 'MusicWindows') -or
                         ($installRoot -and $link.TargetPath.StartsWith($installRoot + '\', [StringComparison]::OrdinalIgnoreCase))) {
                         [pscustomobject]@{ path = $file.FullName; target = $link.TargetPath; arguments = $link.Arguments }
                     }
@@ -134,7 +134,7 @@ function Save-WindowScreenshot($Candidate) {
     $null = [MusicSmoke.Native]::ShowWindow($Candidate.Handle, 3) # maximize to fit the runner display
     $null = [MusicSmoke.Native]::SetForegroundWindow($Candidate.Handle)
     Start-Sleep -Milliseconds 750
-    if ([MusicSmoke.Native]::GetForegroundWindow() -ne $Candidate.Handle) { throw 'Cannot bring Music window to foreground for screenshot' }
+    if ([MusicSmoke.Native]::GetForegroundWindow() -ne $Candidate.Handle) { throw 'Cannot bring Jam window to foreground for screenshot' }
     $rect = [MusicSmoke.Native+RECT]::new()
     # GetWindowRect includes invisible resize borders outside the display when maximized.
     # DWMWA_EXTENDED_FRAME_BOUNDS (9) gives the actual visible physical-pixel frame.
@@ -144,7 +144,7 @@ function Save-WindowScreenshot($Candidate) {
     $bounds = [Windows.Forms.SystemInformation]::VirtualScreen
     $width = $rect.Right - $rect.Left; $height = $rect.Bottom - $rect.Top
     if ($width -lt 100 -or $height -lt 100 -or $rect.Left -lt $bounds.Left -or $rect.Top -lt $bounds.Top -or
-        $rect.Right -gt $bounds.Right -or $rect.Bottom -gt $bounds.Bottom) { throw 'Music window has invalid/offscreen capture bounds' }
+        $rect.Right -gt $bounds.Right -or $rect.Bottom -gt $bounds.Bottom) { throw 'Jam window has invalid/offscreen capture bounds' }
     $bitmap = [Drawing.Bitmap]::new($width, $height)
     $graphics = [Drawing.Graphics]::FromImage($bitmap)
     try {
@@ -175,7 +175,7 @@ try {
     if (Test-Path -LiteralPath $registryPath) { throw 'Existing MusicWindows registration: use a disposable account' }
     if (Test-Path -LiteralPath $appProfile) { throw 'Existing Music profile: refusing to alter user data' }
     if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'MusicWindows')) { throw 'Existing default MusicWindows installation' }
-    if (@(Get-StartMenuLinks).Count) { throw 'Existing Start menu shortcut: refusing to overwrite Music links' }
+    if (@(Get-StartMenuLinks).Count) { throw 'Existing Start menu shortcut: refusing to overwrite Jam or Music links' }
     if (-not [Environment]::UserInteractive -or (Get-Process -Id $PID).SessionId -eq 0) {
         throw 'An interactive non-session-0 Windows desktop is required (hosted runner capability is not assumed)'
     }
@@ -252,10 +252,11 @@ namespace MusicSmoke {
     # Registry provider metadata includes recursive PSDrive/PSProvider object graphs.
     # Serializing that live object can hang despite the bounded installer process.
     Write-Json ($registration | Select-Object DisplayName, DisplayVersion, InstallLocation, UninstallString) 'registration.json'
+    if ($registration.DisplayName -cne 'Jam') { throw 'Installer registration must display Jam' }
     $links = @(Get-StartMenuLinks)
     Write-Json $links 'installed-shortcuts.json'
-    if (-not @($links | Where-Object { $_.target.StartsWith($installRoot + '\', [StringComparison]::OrdinalIgnoreCase) }).Count) {
-        throw 'No installed Music Start menu shortcut targets the isolated installation'
+    if (-not @($links | Where-Object { [IO.Path]::GetFileName($_.path) -ceq 'Jam.lnk' -and $_.target -ieq $appExe }).Count) {
+        throw 'No installed Jam shortcut targets the isolated Music.exe'
     }
     $summary.installVerified = $true
     $previousDiagnostics = $env:MUSIC_STARTUP_DIAGNOSTICS
@@ -283,7 +284,7 @@ namespace MusicSmoke {
             $title = $item.Title
             $observations.Add(@{ utc = [DateTime]::UtcNow.ToString('o'); pid = $appPid; title = $title
                 handle = $item.Handle.ToInt64(); responsive = $item.Responsive; width = $item.Width; height = $item.Height })
-            if ($title -eq 'Music' -and $item.Responsive -and $item.Width -ge 100 -and $item.Height -ge 100) { $candidate = $item }
+            if ($title -ceq 'Jam' -and $item.Responsive -and $item.Width -ge 100 -and $item.Height -ge 100) { $candidate = $item }
         }
         if ($candidate) {
             if ($candidate.Handle -eq $lastHandle) { $stableSamples++ } else { $stableSamples = 1 }
@@ -293,20 +294,20 @@ namespace MusicSmoke {
         Start-Sleep -Milliseconds 1000
     }
     Write-Json @($observations.ToArray()) 'window-observations.json'
-    if (-not $window) { throw "No real responsive visible Music title/handle within ${WindowTimeoutSeconds}s" }
+    if (-not $window) { throw "No real responsive visible Jam title/handle within ${WindowTimeoutSeconds}s" }
     Write-Json @{ pid = $appPid; executable = $appExe; title = $window.Title; handle = $window.Handle.ToInt64()
         responsiveSamples = $stableSamples; width = $window.Width; height = $window.Height } 'window.json'
     Save-WindowScreenshot $window
     $summary.screenshotSha256 = (Get-FileHash -LiteralPath (Join-Path $evidence 'window.png') -Algorithm SHA256).Hash
     # Re-probe after capture, not just a window that once existed.
     if (-not @([MusicSmoke.Native]::Find($appPid) | Where-Object { $_.Handle -eq $window.Handle -and $_.Responsive }).Count) {
-        throw 'Music window stopped responding during screenshot capture'
+        throw 'Jam window stopped responding during screenshot capture'
     }
     $summary.windowVerified = $true
     $null = [MusicSmoke.Native]::PostMessage($window.Handle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) # WM_CLOSE
     $closeDeadline = [DateTime]::UtcNow.AddSeconds(15)
     while (@(Get-OwnedProcesses).Count -and [DateTime]::UtcNow -lt $closeDeadline) { Start-Sleep -Milliseconds 250 }
-    if (@(Get-OwnedProcesses).Count) { throw 'Music did not exit after WM_CLOSE (forced termination is cleanup only)' }
+    if (@(Get-OwnedProcesses).Count) { throw 'Jam did not exit after WM_CLOSE (forced termination is cleanup only)' }
     Invoke-BoundedProcess $updateExe @('--uninstall', '--silent', '--log', (Join-Path $evidence 'uninstall.log')) 'uninstall'
     $removeDeadline = [DateTime]::UtcNow.AddSeconds($RemovalTimeoutSeconds)
     do {

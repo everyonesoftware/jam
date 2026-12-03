@@ -1,7 +1,14 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Centered equalizer; all corners fit the adaptive 66dp safe circle. -->
-    <path android:fillColor="#C0D7AE"
-        android:pathData="M26,42h8v24h-8zM42,26h8v56h-8zM58,34h8v40h-8zM74,48h8v12h-8z" />
+    <!-- Original 104-unit Jam artwork, centered and inset for adaptive masks. -->
+    <group android:scaleX="0.72" android:scaleY="0.72"
+        android:translateX="16.56" android:translateY="16.56">
+        <path android:fillColor="#FFF0C9" android:pathData="M33 20h38a6 6 0 0 1 6 6v8H27v-8a6 6 0 0 1 6-6z" />
+        <path android:fillColor="#F99197" android:pathData="M31 39h42l6 10v29a10 10 0 0 1-10 10H35a10 10 0 0 1-10-10V49z" />
+        <path android:fillColor="#FFF0C9" android:pathData="M39 49h26a7 7 0 0 1 7 7v15a7 7 0 0 1-7 7H39a7 7 0 0 1-7-7V56a7 7 0 0 1 7-7z" />
+        <path android:fillColor="#762747" android:pathData="M53 54v11a7 4.6 0 1 0 4 4V61l7-2v-6z" />
+        <path android:strokeColor="#F9AB78" android:strokeWidth="2.5" android:strokeLineCap="round"
+            android:pathData="M38 24v6M47 24v6M57 24v6M66 24v6" />
+    </group>
 </vector>

@@ -26,7 +26,7 @@ internal sealed partial class WindowsUpdatesPanel : IDisposable
         this.dispatcher = dispatcher;
         var backend = new WindowsUpdateBackend();
         controller = new WindowsUpdateController(backend, preserveSession);
-        panel = new SharedUpdatesPanel("Music", installedVersion);
+        panel = new SharedUpdatesPanel("Jam", installedVersion);
         panel.AttachSettingsIndicator((Button)root.FindName("SettingsNav"), (Grid)root.FindName("SettingsIconHost"));
         changelog = (Expander)root.FindName("UpdateChangelog");
         notesStatus = (TextBlock)root.FindName("ChangelogStatus");
@@ -130,7 +130,7 @@ internal sealed partial class WindowsUpdatesPanel : IDisposable
         shownOffer = state.Version;
         notes.SetOffer(state.Version, state.Changelog);
         retryNotes.IsEnabled = state.Phase == WindowsUpdatePhase.Available;
-        // Music's controller queues checks behind an in-flight download and can recheck a staged offer.
+        // The controller queues checks behind an in-flight download and can recheck a staged offer.
         panel.Render(new UpdateSnapshot(ToSharedPhase(state.Phase), state.Message, state.Version, state.Progress)
         {
             AllowRecheckDuringDownloadOrReady = true

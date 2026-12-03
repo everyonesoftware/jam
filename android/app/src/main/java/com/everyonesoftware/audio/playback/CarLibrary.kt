@@ -39,7 +39,7 @@ internal class CarLibrary(private val source: Source) {
     data class Selection(val credentials: Credentials, val previous: ListeningSession?, val session: ListeningSession)
     data class BrowseAction(val command: String, val title: String, val icon: Int, val iconResource: Int)
 
-    fun root(): MediaItem = folder(CarMediaIds.ROOT, "Music")
+    fun root(): MediaItem = folder(CarMediaIds.ROOT, "Jam")
 
     suspend fun children(parentId: String, page: Int = 0, pageSize: Int = Int.MAX_VALUE): List<MediaItem> {
         require(page >= 0 && pageSize > 0) { "Invalid library page." }
@@ -149,19 +149,19 @@ internal class CarLibrary(private val source: Source) {
                     browseSong(credentials, mediaId, song)
                 }
             }
-            else -> throw IllegalArgumentException("This music is unavailable. Refresh Music.")
+            else -> throw IllegalArgumentException("This music is unavailable. Refresh Jam.")
         }
     }
 
     suspend fun resolve(mediaId: String, command: String? = null): Selection {
         source.bootstrap()
-        val id = requireNotNull(CarMediaIds.parse(mediaId)) { "Choose a song or shuffle action from Music." }
+        val id = requireNotNull(CarMediaIds.parse(mediaId)) { "Choose a song or shuffle action from Jam." }
         val credentials = credentials()
         val previous = source.session
         require(id.connection == credentials.connection.id) { "The music account changed. Refresh playlists." }
         if (command != null) {
             require(command in setOf(PLAY_COLLECTION, SHUFFLE_COLLECTION, SHUFFLE_PLAYLIST)) { "Unsupported collection command." }
-            require(id.kind in setOf("playlist", "album") && (command != SHUFFLE_PLAYLIST || id.kind == "playlist")) { "Choose a collection from Music." }
+            require(id.kind in setOf("playlist", "album") && (command != SHUFFLE_PLAYLIST || id.kind == "playlist")) { "Choose a collection from Jam." }
         }
         if (id.kind in setOf("queued", "history")) {
             val saved = requireNotNull(previous) { "Choose a playlist first." }
@@ -171,7 +171,7 @@ internal class CarLibrary(private val source: Source) {
             val selectedIndex = queueIndex(saved, id)
             return Selection(credentials, previous, saved.copy(index = selectedIndex, positionMs = 0))
         }
-        require(id.kind in setOf("playlist", "album", "play", "shuffle", "track", "albumplay", "albumshuffle", "albumtrack")) { "Choose a collection or song from Music." }
+        require(id.kind in setOf("playlist", "album", "play", "shuffle", "track", "albumplay", "albumshuffle", "albumtrack")) { "Choose a collection or song from Jam." }
         val kind = if (id.kind.startsWith("album")) "album" else "playlist"
         val name = if (kind == "album") {
             requireNotNull(albums(credentials).firstOrNull { it.id == id.parent }) { "This album is unavailable. Refresh albums." }.name
@@ -209,17 +209,17 @@ internal class CarLibrary(private val source: Source) {
         source.bootstrap()
         val credentials = credentials()
         val previous = source.session
-        if (query.isBlank()) return Selection(credentials, previous, requireNotNull(previous) { "Choose a playlist in Music first." })
+        if (query.isBlank()) return Selection(credentials, previous, requireNotNull(previous) { "Choose a playlist in Jam first." })
         val matches = playlists(credentials).filter { it.name.contains(query.trim(), ignoreCase = true) }
         val exact = matches.filter { it.name.equals(query.trim(), ignoreCase = true) }
         val playlist = if (exact.isNotEmpty()) exact.singleOrNull() else matches.singleOrNull()
-        requireNotNull(playlist) { "Say an exact playlist name or choose a playlist in Music." }
+        requireNotNull(playlist) { "Say an exact playlist name or choose a playlist in Jam." }
         val songs = source.playbackSongs(credentials, playlist.id)
         checkCurrent(credentials)
         return Selection(credentials, previous, SessionRules.start(credentials.connection.id, playlist.id, playlist.name, songs, shuffle = !source.offline))
     }
 
-    private fun credentials() = requireNotNull(source.credentials) { "Open Music on your phone and connect to Navidrome." }
+    private fun credentials() = requireNotNull(source.credentials) { "Open Jam on your phone and connect to Navidrome." }
 
     private fun checkCurrent(credentials: Credentials) {
         require(source.credentials == credentials) { "The music account changed. Refresh playlists." }

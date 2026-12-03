@@ -70,7 +70,7 @@ public sealed partial class MainWindow : Window
         trackBadge.Tag = C<TextBlock>("TrackTitle");
         Content = root;
         InitializeRatings();
-        Title = "Music";
+        Title = "Jam";
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Music.ico"));
         C<Image>("AppIcon").Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(
             new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Music.png")));

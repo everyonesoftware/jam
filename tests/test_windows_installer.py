@@ -29,6 +29,9 @@ class InstallerBuildTests(unittest.TestCase):
         pack = next(command for command in plan if 'pack' in command)
         for value in ['MusicWindows', 'win-x64', 'Music.exe', '0.1.42', 'StartMenuRoot', '--noPortable']:
             self.assertIn(value, pack)
+        self.assertEqual(pack[pack.index('--packTitle') + 1], 'Jam')
+        self.assertEqual(pack[pack.index('--packId') + 1], 'MusicWindows')
+        self.assertEqual(pack[pack.index('--mainExe') + 1], 'Music.exe')
         self.assertNotIn('--skipVeloAppCheck', pack)
         self.assertNotIn('--signTemplate', pack)
         self.assertNotIn('Startup', pack)

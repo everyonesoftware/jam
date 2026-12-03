@@ -180,7 +180,7 @@ class UpdateScreensTest {
     @Test fun availableChangelogIsGroupedCollapsedAndNeverUsesReleaseBody() {
         render(state(updates = available()))
         compose.onNodeWithText("Update available").assertIsDisplayed()
-        compose.onNodeWithText("Music 0.1.42").assertIsDisplayed()
+        compose.onNodeWithText("Jam 0.1.42").assertIsDisplayed()
         compose.onNodeWithText("3 changes").assertExists()
         compose.onNodeWithTag("updates-changelog").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
         compose.onNodeWithText(release.notes).assertDoesNotExist()
@@ -531,7 +531,8 @@ class UpdateScreensTest {
         compose.onNodeWithTag("updates-pause").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, actions.pauses); assertEquals(0, actions.installs); current.value = current.value.copy(playing = false) }
         compose.onNodeWithTag("updates-install").performScrollTo().performClick()
-        compose.onNodeWithText("Music will close during installation. Your queue and position are preserved, and playback stays paused. Android will ask you to confirm the update.").assertIsDisplayed()
+        compose.onNodeWithText("Install Jam 0.1.42?").assertIsDisplayed()
+        compose.onNodeWithText("Jam will close during installation. Your queue and position are preserved, and playback stays paused. Android will ask you to confirm the update.").assertIsDisplayed()
         compose.runOnIdle { assertEquals(0, actions.installs) }
         compose.onNodeWithTag("updates-confirm-install").performClick()
         compose.runOnIdle { assertEquals(1, actions.installs) }
@@ -552,7 +553,7 @@ class UpdateScreensTest {
     @Test fun permissionActionExplainsSystemSettingsAndDoesNotClaimToInstall() {
         render(state(updates = UpdateUiState(stage = UpdateStage.READY, release = release, installPermissionRequired = true)))
         compose.onNodeWithText("Allow installations").performScrollTo().performClick()
-        compose.onNodeWithText("Android settings will open so you can allow Music to install updates. Return here afterward and tap Install update again. This does not install the update.").assertIsDisplayed()
+        compose.onNodeWithText("Android settings will open so you can allow Jam to install updates. Return here afterward and tap Install update again. This does not install the update.").assertIsDisplayed()
         compose.onNodeWithTag("updates-confirm-install").performClick()
         compose.runOnIdle { assertEquals(1, actions.installs) }
     }

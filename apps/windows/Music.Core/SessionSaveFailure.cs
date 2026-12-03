@@ -38,8 +38,8 @@ public static class SessionSaveFailure
         string advice = code switch
         {
             "storage-full" => "Free some disk space and try again.",
-            "storage-read-only" or "storage-permission" => "Check write access to Music's local app data.",
-            "storage-busy" => "Close other Music windows and try again.",
+            "storage-read-only" or "storage-permission" => "Check write access to Jam's local app data.",
+            "storage-busy" => "Close other Jam windows and try again.",
             "storage-damaged" => "The local session database needs repair; your server library is unaffected.",
             "invalid-connection" => "The local session has no connection identifier. Report this error code.",
             "invalid-queue" => "The local session has no queue. Report this error code.",

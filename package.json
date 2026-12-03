@@ -19,6 +19,7 @@
     "test:now-playing": "node tests/now-playing-options.mjs"
   },
   "devDependencies": {
+    "@resvg/resvg-wasm": "2.6.2",
     "playwright": "1.56.1"
   }
 }

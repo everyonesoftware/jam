@@ -59,7 +59,7 @@ public sealed class WindowsUpdateController : IDisposable
             // Reserve the shared gate before dispatch, including lazy package locator initialization.
             var result = await (background ? Task.Run(() => DiscoverAsync(startup: true)) : DiscoverAsync(startup: false));
             if (previous.Phase == WindowsUpdatePhase.Ready && result.Phase == WindowsUpdatePhase.Available && result.Version == previous.Version)
-                result = result with { Phase = WindowsUpdatePhase.Ready, Message = $"Music {result.Version} is downloaded.", Progress = 100 };
+                result = result with { Phase = WindowsUpdatePhase.Ready, Message = $"Jam {result.Version} is downloaded.", Progress = 100 };
             Set(result);
         }
         catch
@@ -79,12 +79,12 @@ public sealed class WindowsUpdateController : IDisposable
     private async Task<WindowsUpdateStatus> DiscoverAsync(bool startup)
     {
         if (!backend.IsInstalled)
-            return new(WindowsUpdatePhase.NotInstalled, "Install Music using the Windows installer to enable in-app updates. Loose development builds cannot update.");
+            return new(WindowsUpdatePhase.NotInstalled, "Install Jam using the Windows installer to enable in-app updates. Loose development builds cannot update.");
         if (startup && backend.IsStartupCheckDeferred)
             return new(WindowsUpdatePhase.StartupDeferred, "GitHub recently limited requests. You can still check for updates manually.");
         var version = await backend.CheckAsync();
         return version is not null && version > backend.CurrentVersion
-            ? new(WindowsUpdatePhase.Available, $"Music {version}", version, Changelog: backend.Changelog)
+            ? new(WindowsUpdatePhase.Available, $"Jam {version}", version, Changelog: backend.Changelog)
             : new(WindowsUpdatePhase.Current, "No newer Windows version is available.");
     }
 
@@ -95,13 +95,13 @@ public sealed class WindowsUpdateController : IDisposable
         {
             if (Status.Phase != WindowsUpdatePhase.Available || Status.Version is not { } version) return;
             var changelog = Status.Changelog;
-            Set(new(WindowsUpdatePhase.Downloading, $"Music {version}…", version, Changelog: changelog));
+            Set(new(WindowsUpdatePhase.Downloading, $"Jam {version}…", version, Changelog: changelog));
             await backend.DownloadAsync(version, value =>
             {
                 if (Status.Phase == WindowsUpdatePhase.Downloading)
-                    Set(new(WindowsUpdatePhase.Downloading, $"Music {version}…", version, Math.Clamp(value, 0, 100), changelog));
+                    Set(new(WindowsUpdatePhase.Downloading, $"Jam {version}…", version, Math.Clamp(value, 0, 100), changelog));
             }, lifetime.Token);
-            Set(new(WindowsUpdatePhase.Ready, $"Music {version} is downloaded.", version, 100, changelog));
+            Set(new(WindowsUpdatePhase.Ready, $"Jam {version} is downloaded.", version, 100, changelog));
         }
         catch { Set(new(WindowsUpdatePhase.Error, "Download failed or was cancelled. Nothing was installed. Check for updates to try again.")); }
         finally { operation.Release(); }
@@ -119,7 +119,7 @@ public sealed class WindowsUpdateController : IDisposable
             await preserveSession();
             if (!disposed) backend.ApplyAndRestart(version);
         }
-        catch { Set(new(WindowsUpdatePhase.Ready, "Could not save your session or start the installer. Music has not requested another restart. Try Restart and install again.", version, 100, changelog)); }
+        catch { Set(new(WindowsUpdatePhase.Ready, "Could not save your session or start the installer. Jam has not requested another restart. Try Restart and install again.", version, 100, changelog)); }
         finally { operation.Release(); }
     }
 

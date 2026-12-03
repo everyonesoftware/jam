@@ -100,7 +100,7 @@ class UpdateInstaller internal constructor(
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", candidate)
         Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
-            clipData = ClipData.newRawUri("Music update", uri)
+            clipData = ClipData.newRawUri("Jam update", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }

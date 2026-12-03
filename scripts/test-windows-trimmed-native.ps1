@@ -3,7 +3,7 @@
 .SYNOPSIS
 Build-only native trimming comparison and isolated installed upgrade acceptance.
 .DESCRIPTION
-Requires a disposable unlocked Windows account with no Music install/profile.
+Requires a disposable unlocked Windows account with no Jam or Music install/profile.
 Never publishes. Fixture versions 0.1.32000/0.1.32001 are not public releases.
 The shipping trimmed installer is tested separately from instrumented fixture builds.
 Pinned Velopack 1.2.161 apply CLI: apply --package FILE --norestart --silent.
@@ -121,7 +121,7 @@ function Assert-Payload([string]$Directory, [string]$Version, [bool]$Trimmed) {
         }
     }
 }
-function Build-Package([string]$Name, [string]$Version, [bool]$Trimmed, [bool]$Instrumented) {
+function Build-Package([string]$Name, [string]$Version, [bool]$Trimmed, [bool]$Instrumented, [string]$PackTitle) {
     $directory = Join-Path $evidence $Name
     $publish = Join-Path $directory 'publish'
     $releases = Join-Path $directory 'releases'
@@ -134,7 +134,7 @@ function Build-Package([string]$Name, [string]$Version, [bool]$Trimmed, [bool]$I
     Assert-Payload $publish $Version $Trimmed
     Invoke-Checked -Executable 'dotnet' -WorkingDirectory $windows -Label "$Name-pack" -Arguments @(
         'tool', 'run', 'vpk', '--', '[win]', 'pack', '--packId', 'MusicWindows', '--packVersion', $Version,
-        '--packDir', $publish, '--mainExe', 'Music.exe', '--packTitle', 'Music', '--packAuthors', 'Everyone Software',
+        '--packDir', $publish, '--mainExe', 'Music.exe', '--packTitle', $PackTitle, '--packAuthors', 'Everyone Software',
         '--runtime', 'win-x64', '--channel', 'win-x64', '--framework', 'vcredist143-x64', '--noPortable', '--delta', 'None',
         '--shortcuts', 'StartMenuRoot', '--icon', (Join-Path $windows 'Music.App/Assets/Music.ico'), '--outputDir', $releases, '--yes', '--skip-updates')
     $setup = Get-Item -LiteralPath (Join-Path $releases 'MusicWindows-win-x64-Setup.exe')
@@ -178,8 +178,8 @@ try {
     $dirty = & git -C $root status --porcelain --untracked-files=all
     if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Native acceptance requires committed sources in a clean checkout.' }
     Invoke-Checked -Executable 'dotnet' -Label 'tool-restore' -Arguments @('tool', 'restore', '--tool-manifest', (Join-Path $windows '.config/dotnet-tools.json'))
-    $plain = Build-Package 'untrimmed' '0.1.32000' $false $false
-    $trimmed = Build-Package 'trimmed' '0.1.32001' $true $false
+    $plain = Build-Package 'untrimmed' '0.1.32000' $false $false 'Jam'
+    $trimmed = Build-Package 'trimmed' '0.1.32001' $true $false 'Jam'
     Write-Evidence @{ sourceSha = $summary.sourceSha; fixtureBuilds = $true; untrimmed = $plain; trimmed = $trimmed
         publishBytesSaved = $plain.publishBytes - $trimmed.publishBytes
         installerBytesSaved = $plain.installerBytes - $trimmed.installerBytes } 'native-sizes.json'
@@ -194,8 +194,9 @@ try {
     }
     $summary.shippingInstallerVerified = $true
 
-    $baseline = Build-Package 'native-baseline' '0.1.32000' $false $true
-    $upgrade = Build-Package 'native-upgrade' '0.1.32001' $true $true
+    # Model the legacy package title on the same test source; do not use or mutate a personal installation.
+    $baseline = Build-Package 'native-baseline' '0.1.32000' $false $true 'Music'
+    $upgrade = Build-Package 'native-upgrade' '0.1.32001' $true $true 'Jam'
     # Explicit generated PCM WAV fixture, not recorded or synthesized success evidence.
     $media = Join-Path $evidence 'fixture.wav'
     $stream = [IO.File]::Create($media)
@@ -221,10 +222,14 @@ try {
     Invoke-Checked -Executable $baseline.setup -Arguments @('--silent', '--installto', $install, '--log', (Join-Path $evidence 'baseline-install.log')) -Label 'baseline-install'
     Assert-Payload (Join-Path $install 'current') '0.1.32000' $false
     $before = Get-ItemProperty -LiteralPath $registration
-    if ($before.DisplayVersion -ne '0.1.32000' -or $before.InstallLocation.TrimEnd('\') -ine $install.TrimEnd('\')) { throw 'Baseline installation identity mismatch.' }
+    Write-Evidence ($before | Select-Object DisplayName, DisplayVersion, InstallLocation) 'upgrade-baseline-registration.json'
+    if ($before.DisplayName -cne 'Music' -or $before.DisplayVersion -ne '0.1.32000' -or $before.InstallLocation.TrimEnd('\') -ine $install.TrimEnd('\')) { throw 'Baseline installation identity mismatch.' }
+    $appExe = Join-Path $install 'current\Music.exe'
     $installedLinks = @(Get-OwnedLinks)
     Write-Evidence $installedLinks 'upgrade-installed-shortcuts.json'
-    if (-not $installedLinks.Count) { throw 'Baseline installer did not create an owned shortcut.' }
+    if (-not @($installedLinks | Where-Object { [IO.Path]::GetFileName($_.path) -ceq 'Music.lnk' -and $_.target -ieq $appExe }).Count) {
+        throw 'Baseline installer did not create the legacy Music shortcut.'
+    }
     $seed = Run-Stage 'seed' $media
     $summary.seedVerified = $true
     if (@(Get-OwnedProcesses).Count) { throw 'Seed app did not close before upgrade.' }
@@ -234,7 +239,14 @@ try {
     Invoke-Checked -Executable (Join-Path $install 'Update.exe') -Label 'apply-trimmed-upgrade' -Arguments @('apply', '--package', $upgrade.package, '--norestart', '--silent', '--log', (Join-Path $evidence 'apply.log'))
     Assert-Payload (Join-Path $install 'current') '0.1.32001' $true
     $after = Get-ItemProperty -LiteralPath $registration
-    if ($after.DisplayVersion -ne '0.1.32001' -or $after.InstallLocation.TrimEnd('\') -ine $install.TrimEnd('\')) { throw 'Upgrade version or installation root mismatch.' }
+    Write-Evidence ($after | Select-Object DisplayName, DisplayVersion, InstallLocation) 'upgraded-registration.json'
+    if ($after.DisplayName -cne 'Jam' -or $after.DisplayVersion -ne '0.1.32001' -or $after.InstallLocation.TrimEnd('\') -ine $install.TrimEnd('\')) { throw 'Upgrade name, version or installation root mismatch.' }
+    $upgradedLinks = @(Get-OwnedLinks)
+    Write-Evidence $upgradedLinks 'upgraded-shortcuts.json'
+    if (-not @($upgradedLinks | Where-Object { [IO.Path]::GetFileName($_.path) -ceq 'Jam.lnk' -and $_.target -ieq $appExe }).Count -or
+        @($upgradedLinks | Where-Object { [IO.Path]::GetFileName($_.path) -ieq 'Music.lnk' }).Count) {
+        throw 'Upgrade did not replace the legacy Music shortcut with Jam.'
+    }
     if ((Get-FileHash -LiteralPath $profileFile -Algorithm SHA256).Hash -ne $profileHash) { throw 'Upgrade replaced the saved profile.' }
     $summary.upgradeVerified = $true
     $restored = Run-Stage 'restore' $media

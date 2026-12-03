@@ -28,7 +28,7 @@ public sealed partial class NavidromeClient
         var latest = await ReadDeletionTargetAsync(playlist.Id, cancellationToken);
         CheckCurrent();
         if (latest is not { CanDelete: true } || latest.Name != playlist.Name)
-            throw new NavidromeException("This playlist changed or is no longer writable. Refresh before trying again. Nothing was deleted by Music.");
+            throw new NavidromeException("This playlist changed or is no longer writable. Refresh before trying again. Nothing was deleted by Jam.");
 
         // Preflight is not an atomic server-side precondition; the server still
         // has to enforce authority on the write itself.

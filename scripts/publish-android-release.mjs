@@ -18,7 +18,7 @@ export function main(argv = process.argv.slice(2), { root = fileURLToPath(new UR
   if (!args.directory) throw new Error('--directory is required.');
   const source = checkoutSource(root, io.invoke);
   const { tag, sha, version } = source, apk = `Music-${version}.apk`;
-  const title = `Music ${version}`;
+  const title = `Jam ${version}`;
   const names = [apk, `${apk}.sha256`, 'release.json'];
   const directory = mkdtempSync(join(tmpdir(), 'music-android-publication-'));
   try {

@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { deriveSource } from './attach-windows-installer.mjs';
 
-export async function main(argv = process.argv.slice(2), { root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), run = spawnSync, output = text => process.stdout.write(text) } = {}) {
+export async function main(argv = process.argv.slice(2), { root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), run = spawnSync, output = text => process.stdout.write(text), legacyRecovery = false } = {}) {
   const options = {};
   for (let i = 0; i < argv.length; i += 2) {
     const key = argv[i];
@@ -61,7 +61,7 @@ export async function main(argv = process.argv.slice(2), { root = resolve(dirnam
       // --target does not retarget an existing tag. Reject a conflict before writing.
       verifyTag(true);
       const response = boundedRun('gh', ['release', 'create', tag, '--repo', repository, '--target', source.sha,
-        '--title', `Music ${source.version}`, '--notes', 'Windows build (unsigned installer). Android unchanged; see Current downloads for the current Android and Windows installers.',
+        '--title', `${legacyRecovery ? 'Music' : 'Jam'} ${source.version}`, '--notes', 'Windows build (unsigned installer). Android unchanged; see Current downloads for the current Android and Windows installers.',
         '--latest=false', '--draft=false', '--prerelease=false'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
       if (response.error || response.status !== 0) throw new Error('GitHub release creation failed: ' + (response.error?.message || response.stderr || `exit ${response.status}`));
       verify(api(`releases/tags/${tag}`));

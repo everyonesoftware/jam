@@ -1,14 +1,14 @@
-# Music Android — native alpha
+# Jam for Android — native alpha
 
 An experimental Kotlin/Jetpack Compose client, not a WebView wrapper. Application ID: `com.everyonesoftware.audio`; version `0.1.<Git commit count>`; minimum Android API 26; compile/target API 36. Before the first commit, local debug builds use `0.1.0`. The current UI follows the readable, playlist-first v5 draft. Its colors are provisional.
 
-Music replaces Audio as the native app's display name only. The application ID, signing key/configuration, and local data identifiers remain unchanged to support updates to existing installs without resetting saved accounts or listening sessions. Historical browser mockups retain their original names; this rename is not a claim of device verification.
+Jam is the new display name for the same Android app previously called Music (and originally Audio). The application ID, signing configuration, local data identifiers, Navidrome client identity, and update URLs and APK filenames remain unchanged. Existing installs can update in place without resetting saved accounts or listening sessions. Historical browser mockups retain their original names.
 
 ## Current slice
 
 - Native GitHub-backed updates: daily foreground checks, manual checking, Library/Now Playing download-dot icons, explicit download/cancel/retry, package/version/signer/integrity preflight and a user-confirmed Android installer flow. The offered manifest supplies precomputed, locally prepared What’s new groups and original Commit details; opening disclosures never requests history. Checking/downloading never sends a playback command; installation requires paused playback and a saved-session checkpoint. See [UPDATING.md](UPDATING.md) for privacy, signing, permission and verification boundaries.
 - Welcome → connect with an existing Navidrome username/password → accessible libraries → playlists → full player.
-- Direct Subsonic-compatible requests to the configured server, including base paths. No Music account/backend/proxy.
+- Direct Subsonic-compatible requests to the configured server, including base paths. No Jam account, backend, or proxy.
 - Playlist search and a direct Shuffle action. Refresh puts the most recently played playlist first. The car browser opens collection contents with Play and Shuffle play action items; this is not a longer recent-playlist history.
 - Playlist browsing shows cached rows immediately, then reconciles counts from actual `getPlaylist` entries with at most three detail requests at a time. A list-summary count of zero never disables Shuffle; an empty result is checked when starting playback. Refreshing counts does not replace or edit the listening queue.
 - Entering Playlists, returning to the foreground on that screen, and the persistent Refresh action request reconciliation. Successful rating changes invalidate counts and schedule debounced retries: six seconds by default, or after the affected playlist's advertised OpenSubsonic `validUntil` deadline when later. Different validity deadlines do not delay other playlists. Servers that omit this metadata and use a longer custom delay may still require a later manual refresh. Counts stay visible without a status suffix while refreshing and keep their previous values if refresh fails. There is no continuous polling or forced server reevaluation.
@@ -94,15 +94,15 @@ Implementation follows the pinned Media3 1.8.0 APIs. References: [Serve content]
 
 ### Personal sideload / vehicle trial
 
-Android Auto can show generic media controls for phone playback without recognizing Music as a browsable car app. A generic media card or an "opened on phone" message does not by itself identify the cause. Music exports a native media browser and does not need to display the phone activity to browse or play music.
+Android Auto can show generic media controls for phone playback without recognizing Jam as a browsable car app. A generic media card or an "opened on phone" message does not by itself identify the cause. Jam exports a native media browser and does not need to display the phone activity to browse or play music.
 
 For a GitHub/manual APK install, check Android Auto's **own** developer setting, **Unknown sources**. Google's [real-vehicle testing guide](https://developer.android.com/training/cars/testing#unknown-sources) documents this opt-in for sideloaded media apps; signing an APK alone does not make its installation source trusted. This setting is distinct from Android's permission to install APKs:
 
 1. While parked, open Android Auto settings on the phone, expand the Version information near the bottom, and tap the version/permission information ten times. Accept the development-settings prompt.
 2. Open the overflow menu → Developer settings → Unknown sources. This allows other sideloaded compatible media apps too; enable it only if you accept that broader scope.
-3. Reconnect Android Auto and check whether Music is available in its launcher/customize-launcher list. Open **Music**, not the generic fallback media shortcut, and verify Playlists / Albums / Artists / Queue browsing, the separate Play and Shuffle play actions, queue occurrence selection and previous/next controls.
+3. Reconnect Android Auto and check whether Jam is available in its launcher/customize-launcher list. Open **Jam**, not the generic fallback media shortcut, and verify Playlists / Albums / Artists / Queue browsing, the separate Play and Shuffle play actions, queue occurrence selection and previous/next controls.
 
-If Music still opens only on the phone, collect the installed Music version, Android Auto version and service connection logs before changing controller authorization. Do not bypass UID/trust checks or pretend to be installed by Google Play. A trusted Play testing distribution is an alternative to the developer opt-in. Actual host rendering/recognition still requires a DHU or vehicle retest after updating the APK.
+If Jam still opens only on the phone, collect the installed Jam version, Android Auto version and service connection logs before changing controller authorization. Do not bypass UID/trust checks or pretend to be installed by Google Play. A trusted Play testing distribution is an alternative to the developer opt-in. Actual host rendering/recognition still requires a DHU or vehicle retest after updating the APK.
 
 ## Build
 

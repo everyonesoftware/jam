@@ -43,8 +43,9 @@ test('the pipeline has five real jobs with browser prototypes parallel to read-o
   assert.match(jobs['browser-prototypes'], /runs-on: ubuntu-24.04/);
   for (const command of ['npm ci', 'npx playwright install --with-deps chromium', 'npm test']) {
     assert.ok(jobs['browser-prototypes'].includes(command));
-    assert.ok(!jobs.validate.includes(command));
   }
+  assert.doesNotMatch(jobs.validate, /run: (?:npx playwright install|npm test|npm ci\s*$)/m);
+  assert.match(jobs.validate, /Install locked icon-generation dependencies\n\s+if: steps.detect.outputs.windows == 'true'\n\s+run: npm ci --ignore-scripts/);
   assert.doesNotMatch(jobs['browser-prototypes'], /contents: write|secrets\.|upload-artifact|needs:.*(?:android|windows)/);
 });
 

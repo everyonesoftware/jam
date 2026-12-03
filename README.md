@@ -1,4 +1,6 @@
-# Music — native music players for Navidrome
+# Jam — native music players for Navidrome
+
+<img src="apps/windows/Music.App/Assets/Music.svg" alt="Jam logo: a berry jam jar with a music note" width="80" />
 
 [Downloads](https://github.com/everyonesoftware/music/releases/latest)
 
@@ -8,7 +10,7 @@ A native Android alpha for Navidrome, an initial Windows implementation, and the
 
 ## Privacy
 
-Read the [Music Android privacy policy](https://www.everyonesoftware.net/music/privacy/), also maintained in [`docs/PRIVACY.md`](docs/PRIVACY.md). Privacy questions: [contact@everyonesoftware.net](mailto:contact@everyonesoftware.net).
+Read the [Android privacy policy](https://www.everyonesoftware.net/music/privacy/), also maintained in [`docs/PRIVACY.md`](docs/PRIVACY.md). Privacy questions: [contact@everyonesoftware.net](mailto:contact@everyonesoftware.net).
 
 ## Windows — first implementation checkpoint
 
@@ -20,7 +22,7 @@ Build commands, architecture, and explicit limitations are in [`apps/windows/REA
 
 The Kotlin/Compose application lives in `android/`. It connects directly to Navidrome, discovers accessible libraries, loads playlists, supports ordered Play and Shuffle Play, streams through a Media3 background service, and saves connection-scoped queue order, position and repeat settings. Shuffle in the Queue view is a one-time action on Up next, not a playback toggle. Cold restore is paused, while an already-running service keeps playing. Five-star song ratings are read back from the server before becoming confirmed UI state.
 
-Music is the native app's new display name. It retains the application ID (`com.everyonesoftware.audio`), signing key/configuration, and local data identifiers to support updates to existing installs. Preserved browser mockups keep their historical names.
+Jam is the new name for Music on Android and Windows. Existing application and updater IDs, signing configuration, and data locations are unchanged. Preserved browser mockups keep their historical names.
 
 Credentials start blank and are encrypted with an Android Keystore-backed key. Release connections require HTTPS; debug-only loopback HTTP supports isolated tests. There is no Music backend, account service, WebView, production demo content, or embedded server password.
 

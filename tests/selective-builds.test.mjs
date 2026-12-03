@@ -219,7 +219,7 @@ test('browser studies run selectively after validation in parallel with native j
   assert.match(browser, /if: needs.validate.outputs.web == 'true'/);
   assert.match(browser, /npm ci/);
   assert.match(browser, /npm test/);
-  assert.doesNotMatch(validate, /npm ci|playwright install|run: npm test/);
+  assert.doesNotMatch(validate, /playwright install|run: npm test|run: npm ci\s*$/m);
   assert.match(workflow, /actions: read/);
   assert.doesNotMatch(workflow.split('workflow_dispatch:')[0], /paths:/);
 });

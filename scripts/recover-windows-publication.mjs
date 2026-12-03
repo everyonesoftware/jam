@@ -75,7 +75,7 @@ export async function recoverWindowsPublications({ root, repository, api, run = 
       const fresh = api(`releases/tags/${tag}`);
       if (fresh.id !== preview.id || fresh.target_commitish !== source.sha || fresh.draft !== false || fresh.prerelease !== true || fresh.tag_name !== tag || !isDeepStrictEqual(normalize(assets), normalize(api(assetsPath, { paginate: true }).flat()))) throw Error('Preview changed during download.');
       verifyPreviewTag();
-      await ensure(['--repository', repository, '--android-changed', 'false'], { root: sourceRoot, run, output: () => {} });
+      await ensure(['--repository', repository, '--android-changed', 'false'], { root: sourceRoot, run, output: () => {}, legacyRecovery: true });
       await attach({ directory, repository, source, run });
       recovered.push(tag);
     } finally {

@@ -1,4 +1,4 @@
-# Windows installer and GitHub Releases
+# Jam for Windows: installer and GitHub Releases
 
 ## What is available
 
@@ -6,15 +6,15 @@
 - `scripts/windows-release.py`: existing commit-count versioning, package validation and checksum generation. Its legacy preview publisher is no longer used by CI.
 - `apps/windows/.config/dotnet-tools.json`: pins `vpk` to **1.2.161**, matching the app's Velopack NuGet package.
 - `.github/workflows/ci.yml`: exactly five jobs (`validate`, `browser-prototypes`, `android`, `windows`, `release`). Validation selects changed inputs; browser-prototype checks, Android and Windows run in parallel; one final release job waits for selected browser checks to pass and serializes platform publication, index verification and Latest promotion, and historical recovery.
-- `scripts/publish-windows-main-release.mjs`: validate and add the complete Windows installer/feed/package inventory to the same-version, same-source stable **Music** release. It creates no Windows preview release.
+- `scripts/publish-windows-main-release.mjs`: validate and add the complete Windows installer/feed/package inventory to the same-version, same-source shared stable release. It creates no Windows preview release.
 - `scripts/attach-windows-installer.mjs`: add the installer and its dedicated checksum to the same-version, same-source `v0.1.<count>` release without replacing Android assets.
 - `scripts/test-windows-installer.ps1`: exercise the packaged install → native-window launch → uninstall lifecycle on Windows, retaining diagnostic evidence.
 
-The app calls Velopack before WinUI initialization so installer lifecycle arguments can be handled without opening the window or session database. Automatic checking and apply-on-startup remain disabled. Settings now offers explicit **Check for updates → Download update → Restart and install** actions. This implementation still requires native installed-app upgrade acceptance; a successful cross-build is not that acceptance.
+The app calls Velopack before WinUI initialization so installer lifecycle arguments can be handled without opening the window or session database. Installed builds check for updates on startup, but apply-on-startup remains disabled. Settings offers explicit **Check for updates → Download update → Restart and install** actions. A successful cross-build is not native installed-app upgrade acceptance.
 
 ### User-initiated updates
 
-The updater reads `latest-versions.json` from GitHub's Latest Music release without credentials and uses its Windows tag to read one stable release's metadata. `releases.win-x64.json` must contain exactly one matching `MusicWindows` full package attached to that release; an EXE alone cannot supply an in-app update. An Android-only Latest release points to the existing Windows publication. Missing or malformed index/feed metadata is an error, not evidence that the installed app is up to date. Package identity, architecture, origin and downgrade checks still apply. GitHub rate limits and connectivity failures remain retryable.
+The updater reads `latest-versions.json` from the repository's Latest GitHub release without credentials and uses its Windows tag to read one stable release's metadata. `releases.win-x64.json` must contain exactly one matching `MusicWindows` full package attached to that release; an EXE alone cannot supply an in-app update. An Android-only Latest release points to the existing Windows publication. Missing or malformed index/feed metadata is an error, not evidence that the installed app is up to date. Package identity, architecture, origin and downgrade checks still apply. GitHub rate limits and connectivity failures remain retryable.
 
 Downloading does not install or restart. The explicit restart action must save the current queue and playback position successfully before invoking Velopack. Save failure blocks installation; credentials and connection files are not replaced by the updater. Loose development builds explain that installation is required. Window shutdown cancels active downloading and detaches panel handlers.
 
@@ -24,9 +24,9 @@ Run `dotnet test apps/windows/Music.Update.Tests/Music.Update.Tests.csproj -c Re
 
 Full package builds must run on Windows. The release builder refuses Linux and refuses uncommitted release source. It also rejects compile-only payloads that lack the self-contained .NET and native Windows App SDK files. Publication requires the packaged installer to pass the Windows install/launch/uninstall smoke test. This is not proof of audio, hardware routing, authenticated use, or upgrade behavior; those still require separate acceptance testing.
 
-Windows installers remain **unsigned**, but future GitHub publication uses the normal stable Music release, not a separate unsigned-preview prerelease. No code-signing certificate is configured. Windows security tools may warn; SHA-256 proves file integrity, not publisher identity. Stable GitHub release status is independent of signing. Existing validator metadata retains its legacy `unsigned-preview` schema field for compatibility and does not create a GitHub prerelease.
+Windows installers remain **unsigned**, but GitHub publication uses the shared stable release, not a separate unsigned-preview prerelease. No code-signing certificate is configured. Windows security tools may warn; SHA-256 proves file integrity, not publisher identity. Stable GitHub release status is independent of signing. Existing validator metadata retains its legacy `unsigned-preview` schema field for compatibility and does not create a GitHub prerelease.
 
-No credentials, signing passwords, or certificates belong in command arguments, this repository, or chat. Publication in Actions uses its scoped `GITHUB_TOKEN` automatically; no personal token is embedded in Music.
+No credentials, signing passwords, or certificates belong in command arguments, this repository, or chat. Publication in Actions uses its scoped `GITHUB_TOKEN` automatically; no personal token is embedded in Jam.
 
 ## Build on Windows
 
@@ -57,13 +57,15 @@ Only a Start menu shortcut is requested. No startup or launch-at-sign-in registr
 
 ### Shared Android/Windows branding
 
-`node scripts/generate-windows-icons.mjs` regenerates `Music.App/Assets/Music.ico`, `Music.png`, and `Music.svg` directly from Android's `ic_audio_foreground.xml` and `icon_colors.xml`. The ICO contains 16/20/24/32/40/48/64/96/128/256px 32-bit PNG frames. The app embeds the ICO into its executable and copies ICO/PNG to build and publish output. The release workflow sets the pinned Velopack `VPK_ICON` environment option so setup, uninstaller, and shortcut branding use the same icon without changing the Python orchestration. Local builders must set it as shown above; omitting it leaves Velopack's package icon unspecified.
+Velopack uses `--packTitle Jam` for the installer and the installed display name. The Start menu entry is **Jam**, but it still targets `current\Music.exe`. The package ID, install root, channel, filenames, profile directory and PasswordVault scope are unchanged.
+
+Run `npm ci --ignore-scripts`, then `node scripts/generate-windows-icons.mjs` to regenerate `Music.App/Assets/Music.ico`, `Music.png`, and `Music.svg` from Android's `ic_audio_foreground.xml` and `icon_colors.xml`. The pinned WASM renderer produces 16/20/24/32/40/48/64/96/128/256px PNG frames for the ICO. The app embeds the ICO into its executable and copies ICO/PNG to build and publish output. The release workflow sets the pinned Velopack `VPK_ICON` environment option so setup, uninstaller, and shortcut branding use the same icon. Local builders must set it as shown above; omitting it leaves Velopack's package icon unspecified.
 
 Run `node --test tests/windows-branding.test.mjs` after changing Android icon resources or regenerating assets. Native Windows acceptance must still check the installed shortcut, taskbar, and setup/uninstall icons; source contracts and Linux cross-pack probes cannot establish shell rendering.
 
 ## Package footprint
 
-Music references `Microsoft.WindowsAppSDK.WinUI` and its transitive Foundation and
+Jam references `Microsoft.WindowsAppSDK.WinUI` and its transitive Foundation and
 InteractiveExperiences dependencies instead of the full Windows App SDK umbrella
 package. The WinUI version is unchanged from the former umbrella dependency.
 This avoids deploying unused AI, machine-learning (including ONNX), Widgets, and
@@ -131,8 +133,10 @@ tests the exact uninstrumented trimmed installer using the existing native-windo
 screenshot/uninstall gate. It separately builds test-only instrumented fixture
 versions `0.1.32000` (untrimmed) and `0.1.32001` (trimmed) to exercise actual
 PasswordVault/session state across an installed Velopack full-package upgrade.
-These fixture versions are never public Music releases. Conditional native
-acceptance code is not included in normal builds.
+These fixture versions are never public releases. The instrumented baseline uses
+the old Music package title with the current fixture code; the upgrade requires
+Jam registration and a renamed shortcut targeting the same installed `Music.exe`.
+Conditional native acceptance code is not included in normal builds.
 
 The integration transport uses explicit in-process HTTP fixtures rather than a
 real Navidrome deployment. Media uses a generated PCM WAV through the native
@@ -145,11 +149,11 @@ even when a gate fails; no result authorizes publishing a trimmed release.
 
 Commit and push the tooling and application only when ready and authorized. Nothing is published merely by adding these files locally.
 
-Every main push starts one **Music CI** workflow. Validation compares each native platform with its last verified publication, accepting complete Windows inventories from stable main releases or historical preview feeds. Windows tests/packaging skip when inputs are unchanged; unpublished changes are retried. Unknown/shared inputs conservatively select both platforms. Publication requires packaging, integrity validation and real install/launch/uninstall success. See [selective builds](../../docs/SELECTIVE-BUILDS.md).
+Every main push starts the `ci.yml` workflow. Validation compares each native platform with its last verified publication, accepting complete Windows inventories from stable main releases or historical preview feeds. Windows tests/packaging skip when inputs are unchanged; unpublished changes are retried. Unknown/shared inputs conservatively select both platforms. Publication requires packaging, integrity validation and real install/launch/uninstall success. See [selective builds](../../docs/SELECTIVE-BUILDS.md).
 
-The stable main **Music 0.1.&lt;count&gt;** release receives the Windows installer, its dedicated checksum and all seven original Windows package/feed/integrity files. If Android changed, its verified release is published first and Windows preserves its assets/metadata. For Windows-only changes, the helper creates an exact-source stable main release with `latest=false` so older Android clients still find a matching APK at Latest; no Android binary is copied/rebuilt. No new `windows-v` tag/prerelease is created. Keep existing `windows-v0.1.43` and older feeds: the 0.1.43 client supports stable main feeds and serves as the legacy-client bridge. Feed/source compatibility is tested; actual installed-app upgrade behavior still needs native acceptance.
+The shared stable `v0.1.<count>` release receives the Windows installer, its dedicated checksum and all seven original Windows package/feed/integrity files. If Android changed, its verified release is published first and Windows preserves its assets/metadata. For Windows-only changes, the helper initially creates an exact-source stable release with `latest=false`; no Android binary is copied/rebuilt. No new `windows-v` tag/prerelease is created. Keep existing `windows-v0.1.43` and older feeds: the 0.1.43 client supports stable main feeds and serves as the legacy-client bridge. Feed/source compatibility is tested; actual installed-app upgrade behavior still needs native acceptance.
 
-For an explicit manual run, choose **Music CI**, `component=windows` on `main`. It forces Windows tests, packaging and stable-main publication. For the existing build-only trimming experiment, also set `trimmed_experiment=true`; this disables packaging/publication and retains only the experimental artifact. `component=maintenance` runs historical attachment recovery and download refresh without native rebuilds.
+For an explicit manual run, choose `ci.yml`, `component=windows` on `main`. It forces Windows tests, packaging and stable-main publication. For the existing build-only trimming experiment, also set `trimmed_experiment=true`; this disables packaging/publication and retains only the experimental artifact. `component=maintenance` runs historical attachment recovery and download refresh without native rebuilds.
 
 Equivalent commands after the workflow exists on GitHub:
 
@@ -160,7 +164,7 @@ gh workflow run ci.yml --ref main -f component=windows -f trimmed_experiment=tru
 
 Do not run both commands unless you intentionally want two builds. Monitor the selected run and inspect its artifact/metadata. Pull requests use the same five-job entry point but cannot publish or access signing material.
 
-The smoke test runs the actual setup executable, not the loose publish output, and fails closed when the native window cannot be verified. Its logs, screenshot, and structured result are retained in the `music-windows-smoke-<sha>` Actions artifact even when the test fails. Only a successful package job provides the installer artifact to the publish job. Do not bypass a failed smoke test to publish.
+The smoke test runs the actual setup executable, not the loose publish output. It requires Jam in the uninstall entry, an installed Jam shortcut targeting the isolated `Music.exe`, a responsive native window titled Jam, a screenshot, graceful close and verified removal. Its evidence is retained in the `music-windows-smoke-<sha>` Actions artifact even when the test fails. Only a successful package job provides the installer artifact to the publish job. Do not bypass a failed smoke test to publish.
 
 Run the workflow and smoke-script contract checks locally with `node --test tests/windows-*.test.mjs`. These checks validate the automation wiring; they do not execute a Windows installation on Linux. To exercise an already-built installer on Windows, use:
 
@@ -172,7 +176,7 @@ Run the workflow and smoke-script contract checks locally with `node --test test
 
 A full-history commit count determines `0.1.<count>`, published under the shared `v0.1.<count>` tag. The existing package manifest retains its internal `windows-v0.1.<count>` packaging label without creating that GitHub tag. The count is restricted to **1–65534** because C# AssemblyVersion does not accept 65535. Shallow/unborn checkouts are rejected. Version and source SHA are explicit.
 
-Windows retains package ID `MusicWindows`, runtime/channel `win-x64` and platform-specific filenames. Adding Windows output to an existing stable Music release preserves its Android assets, title, notes and publication/latest policy. Existing historical Windows preview releases remain untouched.
+Windows retains package ID `MusicWindows`, runtime/channel `win-x64` and platform-specific filenames. Adding Windows output to an existing shared stable release preserves its Android assets, title, notes and publication/latest policy. Existing historical Windows preview releases remain untouched.
 
 ## Publication safety
 

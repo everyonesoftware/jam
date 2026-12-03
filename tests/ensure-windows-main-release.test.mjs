@@ -45,10 +45,10 @@ function fixture({ releases = [ok(release())], ref = ok({ object: { type: 'commi
     if (command === 'gh' && args[0] === 'release' && args[1] === 'create') return create;
     assert.fail(`Unexpected command: ${command} ${args.join(' ')}`);
   };
-  const invoke = async (androidChanged = 'false', argv = ['--repository', repository, '--android-changed', androidChanged]) => {
+  const invoke = async (androidChanged = 'false', argv = ['--repository', repository, '--android-changed', androidChanged], legacyRecovery = false) => {
     const { main } = await load();
     const output = [];
-    const result = await main(argv, { root, run, output: text => output.push(text) });
+    const result = await main(argv, { root, run, output: text => output.push(text), legacyRecovery });
     assert.deepEqual(JSON.parse(output.join('')), result);
     return result;
   };
@@ -66,7 +66,7 @@ test('creates a stable Windows-only main release at the exact source without mov
   const value = key => args[args.indexOf(key) + 1];
   assert.equal(value('--repo'), repository);
   assert.equal(value('--target'), sha);
-  assert.equal(value('--title'), 'Music 0.1.42');
+  assert.equal(value('--title'), 'Jam 0.1.42');
   assert.match(value('--notes'), /Windows build \(unsigned installer\)/);
   assert.match(value('--notes'), /Android unchanged; see Current downloads/);
   assert.ok(args.includes('--latest=false'));
@@ -74,6 +74,13 @@ test('creates a stable Windows-only main release at the exact source without mov
   assert.ok(args.includes('--prerelease=false'));
   assert.ok(!args.includes('--latest') && !args.includes('--generate-notes'));
   assert.equal(f.calls.filter(c => c.args[1] === releasePath).length, 2, 'read back exact release after creation');
+});
+
+test('historical recovery names a newly created counterpart Music, not Jam', async () => {
+  const f = fixture({ releases: [missing(), ok(release())] });
+  await f.invoke('false', undefined, true);
+  const { args } = f.calls.find(c => c.command === 'gh' && c.args[0] === 'release');
+  assert.equal(args[args.indexOf('--title') + 1], 'Music 0.1.42');
 });
 
 test('existing published stable release is idempotent and never edits metadata or assets', async () => {

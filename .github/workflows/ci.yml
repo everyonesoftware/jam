@@ -75,7 +75,11 @@ jobs:
       - name: Test native release tooling
         run: |
           python3 -m unittest discover -s tests -p 'test_android_*.py' -v
+          python3 scripts/test-android-icons.py
           python3 -m unittest discover -s tests -p 'test_windows_*.py' -v
+      - name: Install locked icon-generation dependencies
+        if: steps.detect.outputs.windows == 'true'
+        run: npm ci --ignore-scripts
       - name: Test Windows workflow, visual and smoke-test contracts
         if: steps.detect.outputs.windows == 'true'
         run: node --test tests/windows-installer-smoke.test.mjs tests/windows-release-workflow.test.mjs tests/windows-shared-release.test.mjs tests/windows-branding.test.mjs tests/windows-window-integration.test.mjs tests/windows-package-size.test.mjs tests/windows-trimming.test.mjs apps/windows/validation/visual-contracts.test.mjs
@@ -168,6 +172,8 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           global-json-file: apps/windows/global.json
+      - name: Install locked icon-generation dependencies
+        run: npm ci --ignore-scripts
       - name: Test Windows workflow and smoke-test contracts
         run: node --test tests/windows-installer-smoke.test.mjs tests/windows-release-workflow.test.mjs tests/windows-shared-release.test.mjs tests/windows-branding.test.mjs tests/windows-window-integration.test.mjs tests/windows-package-size.test.mjs tests/windows-trimming.test.mjs apps/windows/validation/visual-contracts.test.mjs
       - name: Run tests on Windows

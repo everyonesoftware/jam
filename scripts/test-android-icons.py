@@ -8,7 +8,6 @@ https://developer.android.com/training/cars/media/configure-manifest
 Run from any directory: python scripts/test-android-icons.py
 """
 from pathlib import Path
-import re
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -19,26 +18,6 @@ A = "{http://schemas.android.com/apk/res/android}"
 
 def xml(relative):
     return ET.parse(ROOT / relative).getroot()
-
-
-def rectangles(vector):
-    """Read our deliberately simple closed, relative rectangle vector paths.
-
-    Reject other syntax rather than silently skipping geometry during a refactor.
-    """
-    result = []
-    pattern = r"M(-?[\d.]+),(-?[\d.]+)h([\d.]+)v([\d.]+)h(-[\d.]+)z"
-    for path in vector.findall("path"):
-        data = path.get(A + "pathData", "")
-        matches = list(re.finditer(pattern, data))
-        if "".join(m.group() for m in matches) != data:
-            raise AssertionError(f"Unsupported vector geometry: {data}")
-        for match in matches:
-            x, y, width, height, closing = map(float, match.groups())
-            if width != -closing:
-                raise AssertionError("Rectangle must close")
-            result.append((x, y, x + width, y + height))
-    return result
 
 
 class AndroidIconTest(unittest.TestCase):
@@ -63,37 +42,38 @@ class AndroidIconTest(unittest.TestCase):
                     else:
                         self.assertIsNone(icon.find("monochrome"))
 
-    def test_equalizer_is_centered_inside_adaptive_safe_circle(self):
-        shapes = []
-        for name, color in (("ic_audio_foreground", "#C0D7AE"),
-                            ("ic_audio_monochrome", "#FFFFFF")):
+    def test_jar_is_centered_inside_adaptive_safe_circle(self):
+        for name in ("ic_audio_foreground", "ic_audio_monochrome"):
             with self.subTest(name=name):
                 vector = xml(f"res/drawable/{name}.xml")
                 self.assertEqual(vector.tag, "vector")
-                for attr in ("width", "height"):
-                    self.assertEqual(vector.get(A + attr), "108dp")
-                for attr in ("viewportWidth", "viewportHeight"):
-                    self.assertEqual(float(vector.get(A + attr)), 108)
-                self.assertEqual(set(vector.attrib), {A + attr for attr in
-                                 ("width", "height", "viewportWidth", "viewportHeight")})
-                self.assertTrue(all(p.get(A + "fillColor") == color
-                                    for p in vector.findall("path")))
-                bars = rectangles(vector)
-                self.assertEqual(len(bars), 4)
-                self.assertEqual((min(b[0] for b in bars) + max(b[2] for b in bars)) / 2, 54)
-                self.assertEqual((min(b[1] for b in bars) + max(b[3] for b in bars)) / 2, 54)
-                self.assertGreaterEqual(max(b[3] for b in bars) - min(b[1] for b in bars), 48)
-                for x0, y0, x1, y1 in bars:
-                    for x in (x0, x1):
-                        for y in (y0, y1):
-                            self.assertLessEqual((x - 54) ** 2 + (y - 54) ** 2, 33 ** 2,
-                                                 "Equalizer clipped by 66dp safe circle")
-                shapes.append(bars)
-        self.assertEqual(shapes[0], shapes[1])
+                self.assertEqual(vector.get(A + "viewportWidth"), "108")
+                self.assertEqual(vector.get(A + "viewportHeight"), "108")
+                self.assertEqual(len(vector), 1)
+                group = vector.find("group")
+                assert group is not None
+                sx, sy, tx, ty = (float(group.attrib[A + attr]) for attr in
+                                   ("scaleX", "scaleY", "translateX", "translateY"))
+                self.assertEqual(sx, sy)
+                self.assertAlmostEqual(52 * sx + tx, 54)
+                self.assertAlmostEqual(52 * sy + ty, 54)
+                # Conservative bounding rectangle of the artwork on the 104-unit tile.
+                for x in (25, 79):
+                    for y in (20, 88):
+                        self.assertLessEqual((x * sx + tx - 54) ** 2 + (y * sy + ty - 54) ** 2, 33 ** 2)
+
+    def test_welcome_uses_the_same_full_color_jar(self):
+        launcher = xml("res/drawable/ic_audio_foreground.xml").find("group")
+        assert launcher is not None
+        welcome = xml("res/drawable/ic_audio.xml")
+        self.assertEqual(welcome[0].get(A + "fillColor"), "@color/audio_icon_background")
+        self.assertEqual([p.attrib for p in welcome[1:]], [p.attrib for p in launcher])
 
     def test_dark_background_preserves_brand(self):
         colors = xml("res/values/icon_colors.xml")
-        self.assertEqual(colors.find("color[@name='audio_icon_background']").text, "#1C211F")
+        background = colors.find("color[@name='audio_icon_background']")
+        assert background is not None
+        self.assertEqual(background.text, "#762747")
 
     def test_car_attribution_uses_monochrome_notification_vector(self):
         app = xml("AndroidManifest.xml").find("application")
@@ -107,13 +87,19 @@ class AndroidIconTest(unittest.TestCase):
         for attr in ("width", "height"):
             self.assertEqual(icon.get(A + attr), "24dp")
         for attr in ("viewportWidth", "viewportHeight"):
-            self.assertEqual(float(icon.get(A + attr)), 24)
-        self.assertEqual(len(icon), 1, "Transparent background, no opaque tile or groups")
-        self.assertEqual(icon[0].get(A + "fillColor"), "#FFFFFF")
-        bars = rectangles(icon)
-        self.assertEqual(len(bars), 4)
-        for x0, y0, x1, y1 in bars:
-            self.assertTrue(0 < x0 < x1 < 24 and 0 < y0 < y1 < 24)
+            self.assertEqual(float(icon.attrib[A + attr]), 86)
+        self.assertEqual(len(icon), 1, "Transparent background, no opaque tile")
+        group = icon.find("group")
+        assert group is not None
+        self.assertEqual(len(group), 1)
+        jar = group.find("path")
+        themed = xml("res/drawable/ic_audio_monochrome.xml").find("group/path")
+        assert jar is not None and themed is not None
+        color_jar = xml("res/drawable/ic_audio_foreground.xml").findall("group/path")
+        self.assertEqual(jar.attrib, themed.attrib)
+        self.assertEqual(jar.get(A + "fillColor"), "#FFFFFF")
+        self.assertEqual(jar.get(A + "fillType"), "evenOdd", "music note is cut out")
+        self.assertTrue(jar.attrib[A + "pathData"].startswith("".join(p.attrib[A + "pathData"] for p in color_jar[:2])))
 
 
 if __name__ == "__main__":

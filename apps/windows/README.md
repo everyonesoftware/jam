@@ -1,6 +1,6 @@
-# Music for Windows — first native implementation
+# Jam for Windows
 
-A Windows-only WinUI 3/C# client for the same Navidrome server used by the Android app. The approved visual reference is `../../mockups/windows-native-v3.html`; the production app does not embed that HTML, mockup artwork, example credentials, or a demo music library.
+Jam (formerly Music) is a native WinUI 3/C# client for the same Navidrome server used by the Android app. The approved visual reference is `../../mockups/windows-native-v3.html`; the production app does not embed that HTML, mockup artwork, example credentials, or a demo music library.
 
 ## Projects
 
@@ -39,10 +39,10 @@ Keep the entire published folder together. This raw folder is **not an installer
 The interface XAML is embedded and loaded by WinUI's native `XamlReader`, with event handlers attached by C#. It remains native WinUI, not a WebView. This also allows the real Windows-targeted C# code to be cross-compiled without the Windows-only XAML compilation tools. A cross-build does **not** verify runtime XAML loading, actual playback, device switching, or a complete distributable package:
 
 ```sh
-dotnet build Music.App/Music.App.csproj -c Release -p:WindowsAppSDKSelfContained=false -p:PrepareForRunDependsOn=CopyFilesToOutputDirectory
+dotnet build Music.App/Music.App.csproj -c Release -p:OutputType=Library -p:WindowsAppSDKSelfContained=false -p:PrepareForRunDependsOn=CopyFilesToOutputDirectory
 ```
 
-The second override skips Windows SDK resource processing for the Linux compile gate only. Never apply it to the Windows release build. Full self-contained deployment uses Windows SDK manifest tools and must be built on Windows. `.github/workflows/ci.yml` has five jobs: validate, browser-prototypes, Android, Windows and release. Browser-prototype checks run selectively in parallel with native builds; publication waits for selected browser checks to pass. Changed Windows inputs run Linux compatibility checks plus native Windows packaging/install/launch/uninstall gates; only the final release job writes the verified installer and full update feed into the normal Music release. Unchanged Windows inputs skip packaging entirely. Local checks do not establish hosted execution.
+These overrides compile a library and skip Windows SDK resource processing for the Linux compile gate only. Never apply them to the Windows release build. Full self-contained deployment uses Windows SDK manifest tools and must be built on Windows. Changed Windows inputs run Linux compatibility checks and native Windows packaging, launch and uninstall gates. Only the final release job writes the verified installer and full update feed into the shared release. Local checks do not establish hosted execution.
 
 ## Product constraints
 
@@ -60,11 +60,11 @@ The second override skips Windows SDK resource processing for the Linux compile 
 
 Only connect to a trusted HTTPS Navidrome endpoint. Unit-test loopback HTTP support is explicit and must not enable arbitrary insecure production servers. Credentials must not appear in logs, error details, SQLite, view models bound to XAML, artwork references, or saved stream URLs. The Android client is the compatibility reference for salted Subsonic token authentication and safe error handling; the server still receives authenticated requests over HTTPS.
 
-Windows credentials are protected using the Windows credential facility rather than stored as plaintext configuration. Connection metadata and listening history remain local application data. Failed connection attempts must not discard the previously working connection/session. No real credentials are included in this repository or required to run the core tests.
+Windows credentials remain in the `EveryoneSoftware.Music` PasswordVault scope, and the profile, offline cache and playback state retain their existing locations. The Jam name does not require a data migration or a fresh sign-in. Failed connection attempts must not discard the previously working connection/session. No real credentials are included in this repository or required to run the core tests.
 
-## Updates and remaining release work
+## Updates and release
 
-Velopack installer packaging and guarded Windows GitHub prerelease tooling are now available; see [RELEASING.md](RELEASING.md). The app handles installer lifecycle arguments before initializing WinUI, and automatic apply-on-startup is disabled. The release workflow validates hashes, source identity and self-contained Windows payloads and keeps Windows releases separate from Android. No real release has been published by this change. Signing, in-app update discovery/download/restart controls, and actual Windows installation/upgrade verification remain unfinished.
+Velopack setup and Settings display **Jam**, but the executable is still `Music.exe`, the Velopack package ID is still `MusicWindows`, and Windows release asset names are unchanged. The app checks for updates at startup on managed installs and in Settings; downloading and restarting to install are explicit actions. The Windows installer and update feed are published in the shared release alongside the Android download; see [RELEASING.md](RELEASING.md).
 
 No forced restart during playback, no startup registration, and no audio auto-resume at cold launch are intended product behavior.
 

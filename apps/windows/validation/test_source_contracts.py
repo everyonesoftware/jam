@@ -8,6 +8,22 @@ BASE = Path(__file__).resolve().parents[1] / 'Music.App'
 XAML = '{http://schemas.microsoft.com/winfx/2006/xaml}'
 
 class SourceContracts(unittest.TestCase):
+    def test_jam_branding_preserves_windows_executable_manifest_and_profile_identity(self):
+        shell = ET.parse(BASE / 'Shell.xaml').getroot()
+        title_bar = next(element for element in shell.iter() if element.get(XAML + 'Name') == 'TitleBar')
+        self.assertEqual([element.get('Text') for element in title_bar.iter() if element.get('Text')], ['Jam'])
+        self.assertIn('Title = "Jam";', (BASE / 'MainWindow.cs').read_text())
+        project = ET.parse(BASE / 'Music.App.csproj')
+        self.assertEqual(project.findtext('./PropertyGroup/Product'), 'Jam')
+        self.assertEqual(project.findtext('./PropertyGroup/AssemblyTitle'), 'Jam')
+        self.assertEqual(project.findtext('./PropertyGroup/AssemblyName'), 'Music')
+        assembly = ET.parse(BASE / 'app.manifest').getroot().find('{urn:schemas-microsoft-com:asm.v1}assemblyIdentity')
+        assert assembly is not None
+        self.assertEqual(assembly.get('name'), 'EveryoneSoftware.Music')
+        profile = (BASE / 'ProfileStore.cs').read_text()
+        self.assertIn('Resource = "EveryoneSoftware.Music"', profile)
+        self.assertIn('LocalApplicationData), "EveryoneSoftware", "Music"', profile)
+
     def test_installer_hooks_run_before_windows_initialization(self):
         startup = (BASE / 'Program.cs').read_text()
         self.assertIn('VelopackApp.Build()', startup)

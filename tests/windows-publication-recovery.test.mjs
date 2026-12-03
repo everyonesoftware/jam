@@ -56,7 +56,7 @@ test('failed main creation is repaired from original preview at same SHA without
     }
     return { status: 0, stdout: '', stderr: '' };
   };
-  const ensure = async (args, opts) => { assert.equal(gitAt(opts.root), sha); events.push(['ensure']); if (failCreate) throw Error('main creation failed'); mainExists = true; };
+  const ensure = async (args, opts) => { assert.equal(gitAt(opts.root), sha); assert.equal(opts.legacyRecovery, true); events.push(['ensure']); if (failCreate) throw Error('main creation failed'); mainExists = true; };
   const gitAt = path => spawnSync('git', ['-C', path, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
   const attach = async ({ source }) => { assert.equal(source.sha, sha); events.push(['attach']); if (failAttach) throw Error('attachment failed'); };
   const options = { root, repository: 'owner/repo', api, run, ensure, attach, androidChanged: () => false };

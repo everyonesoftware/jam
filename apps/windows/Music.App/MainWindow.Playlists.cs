@@ -237,7 +237,7 @@ public sealed partial class MainWindow
                 {
                     if (edit?.Acknowledged == true) InvalidatePlaylistDestination(edit.DestinationId);
                     status.Message = edit?.Acknowledged == true
-                        ? "The server accepted the edit, but Music could not verify it. Check again without resubmitting."
+                        ? "The server accepted the edit, but Jam could not verify it. Check again without resubmitting."
                         : ex.Message;
                     status.IsOpen = true;
                 }
