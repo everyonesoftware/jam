@@ -22,8 +22,17 @@ public sealed class UpdatesPanelContractTests
         Assert.Equal("False", host.Attribute("IsTabStop")?.Value);
         Assert.Empty(host.Elements());
         Assert.Equal(settings, host.Parent!.Parent);
-        Assert.Equal(new[] { "Updates", "Connection", "Connection info" },
-            settings.Elements().Select(section => section.Elements().First().Attribute("Text")?.Value));
+        var storageHost = named["StorageSettingsHost"];
+        Assert.Equal("ContentControl", storageHost.Name.LocalName);
+        Assert.Empty(storageHost.Elements());
+        var sections = settings.Elements().ToArray();
+        Assert.Equal(5, sections.Length);
+        Assert.Same(storageHost, sections[3]);
+        var headings = sections.Where(section => section != storageHost)
+            .Select(section => section.Elements().First()).ToArray();
+        Assert.All(headings, heading => Assert.Equal(settings.Name.Namespace + "TextBlock", heading.Name));
+        Assert.Equal(new[] { "Updates", "Theme", "Connection", "Connection info" },
+            headings.Select(heading => heading.Attribute("Text")?.Value));
         Assert.Null(settings.Attribute("MaxWidth"));
         var layout = named["SettingsLayout"];
         Assert.Equal(layout, settings.Parent);
