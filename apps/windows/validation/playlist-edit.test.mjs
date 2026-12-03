@@ -4,9 +4,22 @@ import { readFileSync } from 'node:fs';
 const read = name => readFileSync(new URL(`../Music.App/${name}`, import.meta.url), 'utf8');
 
 test('Playlists has a native create button and empty details point back to Library', () => {
-  assert.match(read('Shell.xaml'), /<Button[^>]*x:Name="NewPlaylistButton"/);
+  const shell = read('Shell.xaml');
+  const header = shell.slice(shell.indexOf('<Grid x:Name="PageHeader"'), shell.indexOf('x:Name="Notice"'));
+  assert.doesNotMatch(header, /Grid.RowDefinitions/, 'the create action must not reserve a second header row');
+  const heading = header.match(/<Grid HorizontalAlignment="Left"[^>]*>[\s\S]*?x:Name="PlaylistHeading"[\s\S]*?<\/Grid>/)?.[0] ?? '';
+  const button = heading.match(/<Button\b[^>]*x:Name="NewPlaylistButton"[^>]*>([\s\S]*?)<\/Button>/);
+  assert.ok(button && heading.indexOf('</ContentControl>') < button.index, 'the plus follows the heading as a sibling');
+  assert.match(button[0], /Grid.Column="1"/);
+  assert.doesNotMatch(heading, /ColumnSpacing=/, 'a collapsed plus must not consume heading width on other pages');
+  assert.match(button[0], /Margin="4,0,0,0"/);
+  assert.match(button[0], /AutomationProperties.Name="New Playlist"/);
+  assert.match(button[0], /ToolTipService.ToolTip="New Playlist"/);
+  assert.match(button[1].trim(), /^<SymbolIcon Symbol="Add"\s*\/>$/);
   const ui = read('MainWindow.Playlists.cs');
-  assert.match(ui, /page == "playlists"/);
+  assert.match(ui, /create.Visibility = page == "playlists" && client is not null \? Visibility.Visible : Visibility.Collapsed/);
+  assert.match(ui, /C<Button>\("NewPlaylistButton"\).Click \+= async \(_, _\) =>\s*\{\s*if \(page == "playlists"\) await EditPlaylistAsync\(null, connectionLease\);/);
+  assert.match(ui, /Title = source is null \? "New Playlist" : "Add to Playlist"/);
   assert.match(ui, /Content = "Browse Library"/);
   assert.match(ui, /NavigateAsync\("library"\)/);
 });

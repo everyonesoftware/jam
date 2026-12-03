@@ -113,7 +113,7 @@ public sealed partial class MainWindow
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(summary); content.Children.Add(picker); content.Children.Add(name); content.Children.Add(status); content.Children.Add(retry);
         var dialog = new ContentDialog { XamlRoot = xamlRoot, RequestedTheme = ElementTheme.Dark,
-            Title = source is null ? "New playlist" : "Add to Playlist", Content = content,
+            Title = source is null ? "New Playlist" : "Add to Playlist", Content = content,
             PrimaryButtonText = source is null ? "Create" : "Add", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
         bool loading = false, writing = false, uncertain = false;
         string[]? ids = source is null ? [] : null;

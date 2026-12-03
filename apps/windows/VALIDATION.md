@@ -39,8 +39,10 @@ dialog focus, or the screen-reader announcement.
 
 Use an isolated Navidrome library for acceptance. On native Windows:
 
-- [ ] Create an empty playlist from **Playlists → New playlist**. Check name
-  validation, exact detail navigation, **Browse Library**, and Back.
+- [ ] Create an empty playlist with **+** beside the **Playlists** heading. Verify
+  it opens **New Playlist** by click and keyboard, and that Escape restores focus
+  without creating anything. Check name validation, exact detail navigation,
+  **Browse Library**, and Back.
 - [ ] Open **Add to Playlist** with right-click and Shift+F10 on playlist, album,
   artist, and song entries in shelves, lists, grids, search and collection
   details. Verify both **New playlist** and existing writable destinations.
