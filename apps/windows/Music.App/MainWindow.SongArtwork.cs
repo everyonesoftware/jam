@@ -31,7 +31,7 @@ public sealed partial class MainWindow
         var cover = new Border
         {
             Width = size, Height = size, CornerRadius = new CornerRadius(size == 40 ? 4 : 6),
-            Background = new SolidColorBrush(ColorHelper.FromArgb(255, 53, 66, 57)), Child = content
+            Background = JamThemeBrushes.Raised, Child = content
         };
         image.ImageOpened += (_, _) => fallback.Visibility = Visibility.Collapsed;
         image.ImageFailed += (_, _) => fallback.Visibility = Visibility.Visible;

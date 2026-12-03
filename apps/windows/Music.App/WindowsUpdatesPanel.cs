@@ -111,6 +111,14 @@ internal sealed partial class WindowsUpdatesPanel : IDisposable
             NavigateUri = new Uri(uri),
             Style = (Style)notesContent.Resources["CommitLinkStyle"]
         };
+        // WinUI's native template looks up a different brush for each state.
+        foreach (string state in new[] { "PointerOver", "Pressed", "Disabled" })
+        {
+            bool disabled = state == "Disabled";
+            link.Resources["HyperlinkButtonBackground" + state] = disabled ? JamThemeBrushes.Surface : JamThemeBrushes.LinkInteractionBackground;
+            link.Resources["HyperlinkButtonForeground" + state] = disabled ? JamThemeBrushes.DisabledText : JamThemeBrushes.LinkInteractionText;
+            link.Resources["HyperlinkButtonBorderBrush" + state] = disabled ? JamThemeBrushes.Border : JamThemeBrushes.LinkInteractionBorder;
+        }
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(link, accessibleName);
         ToolTipService.SetToolTip(link, accessibleName);
         return link;

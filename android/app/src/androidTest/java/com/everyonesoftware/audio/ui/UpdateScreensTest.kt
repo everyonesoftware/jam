@@ -132,6 +132,23 @@ class UpdateScreensTest {
         compose.runOnIdle { assertEquals(listOf(Screen.UPDATES), actions.screens) }
     }
 
+    @Test fun settingsDefaultsToDarkStrawberryWithThemeBetweenUpdatesAndConnection() {
+        render(state(Screen.SETTINGS))
+        val updates = compose.onNodeWithTag("settings-updates").fetchSemanticsNode().boundsInRoot
+        val theme = compose.onNodeWithText("Theme").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(updates.bottom <= theme.top)
+        compose.onNodeWithText("Dark").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("Light").assertIsNotSelected()
+        compose.onNodeWithText("Strawberry").performScrollTo().assertIsSelected()
+        listOf("Strawberry", "Blackberry", "Blueberry", "Apricot", "Orange", "Apple").forEach { label ->
+            val tile = compose.onNodeWithText(label).performScrollTo().assertHeightIsAtLeast(48.dp)
+            if (label != "Strawberry") tile.assertIsNotSelected()
+        }
+        compose.onNodeWithText("Original").assertDoesNotExist()
+        compose.onNodeWithText("Connection").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Add another server").assertExists()
+    }
+
     @Test fun confirmedCurrentShowsCompactCardAndVersionBesideManualCheck() {
         render(state(updates = UpdateUiState(installedVersion = "0.1.41", lastCheckedAt = 1L)))
         compose.onNodeWithText("Current Version: 0.1.41").assertIsDisplayed()
@@ -327,12 +344,8 @@ class UpdateScreensTest {
         compose.setContent {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, scale.value)) {
-                AudioTheme {
-                    val colors = if (light.value) androidx.compose.material3.lightColorScheme(
-                        primary = androidx.compose.ui.graphics.Color(0xFF315B3B)) else androidx.compose.material3.MaterialTheme.colorScheme
-                    androidx.compose.material3.MaterialTheme(colorScheme = colors) {
-                        Box(Modifier.width(width.value)) { AudioApp(state(updates = available().copy(changelog = notes)), actions) { null } }
-                    }
+                AudioTheme(selection = JamThemeSelection(mode = if (light.value) JamMode.LIGHT else JamMode.DARK)) {
+                    Box(Modifier.width(width.value)) { AudioApp(state(updates = available().copy(changelog = notes)), actions) { null } }
                 }
             }
         }
@@ -347,12 +360,12 @@ class UpdateScreensTest {
             assertEquals(androidx.compose.ui.text.font.FontFamily.Monospace, layouts.single().layoutInput.style.fontFamily)
             assertTextFits(layouts.single())
             if (!isLight) {
-                assertEquals(androidx.compose.ui.graphics.Color(0xFFBBD8C1), layouts.single().layoutInput.style.color)
+                assertEquals(androidx.compose.ui.graphics.Color(0xFFF9A4AE), layouts.single().layoutInput.style.color)
                 val pixels = compose.onNodeWithText("ccccccc").captureToImage().toPixelMap()
                 val colors = (0 until pixels.height).flatMap { y -> (0 until pixels.width).map { x -> pixels[x, y].toArgb() } }
-                org.junit.Assert.assertTrue("Dark-filled code box", colors.count { it == 0xFF2A312C.toInt() } > 20)
-                org.junit.Assert.assertTrue("Subtle code border", colors.count { it == 0xFF545E56.toInt() } > 10)
-            } else assertEquals(androidx.compose.ui.graphics.Color(0xFF315B3B), layouts.single().layoutInput.style.color)
+                org.junit.Assert.assertTrue("Dark-filled code box", colors.count { it == 0xFF422934.toInt() } > 20)
+                org.junit.Assert.assertTrue("Subtle code border", colors.count { it == 0xFF654454.toInt() } > 10)
+            } else assertEquals(androidx.compose.ui.graphics.Color(0xFF9D3051), layouts.single().layoutInput.style.color)
             val link = compose.onNodeWithText("ccccccc").assertHeightIsAtLeast(48.dp).fetchSemanticsNode()
             val subject = compose.onNodeWithText(original).fetchSemanticsNode()
             val offer = compose.onNodeWithTag("updates-offer").fetchSemanticsNode()

@@ -63,6 +63,7 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Velopack" Version="1.2.161" />
     <EmbeddedResource Include="Shell.xaml" LogicalName="Music.App.Shell.xaml" />
+    <EmbeddedResource Include="../../../shared/themes/jam-palettes.json" LogicalName="Music.App.jam-palettes.json" />
     <!-- WinUI and the SDK already include image content; keep one PRI entry per asset. -->
     <Content Remove="Assets/Music.ico;Assets/Music.png" />
     <None Remove="Assets/Music.ico;Assets/Music.png" />

@@ -77,6 +77,30 @@ val validateReleaseSigning by tasks.registering {
 }
 tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(validateReleaseSigning) }
 
+@CacheableTask
+abstract class PackageJamPalettes : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val source: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun copyPalette() {
+        source.get().asFile.copyTo(output.file("jam-palettes.json").get().asFile, overwrite = true)
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val variantName = variant.name.replaceFirstChar { it.uppercaseChar() }
+    val palette = tasks.register<PackageJamPalettes>("package${variantName}JamPalettes") {
+        source.set(rootProject.layout.projectDirectory.file("../shared/themes/jam-palettes.json"))
+        output.set(layout.buildDirectory.dir("generated/jam-palettes/${variant.name}"))
+    }
+    variant.sources.assets!!.addGeneratedSourceDirectory(palette, PackageJamPalettes::output)
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.11.01")
     implementation(composeBom)

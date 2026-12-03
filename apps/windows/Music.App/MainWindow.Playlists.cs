@@ -112,7 +112,7 @@ public sealed partial class MainWindow
         var retry = new Button { Content = "Retry loading", Visibility = Visibility.Collapsed };
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(summary); content.Children.Add(picker); content.Children.Add(name); content.Children.Add(status); content.Children.Add(retry);
-        var dialog = new ContentDialog { XamlRoot = xamlRoot, RequestedTheme = ElementTheme.Dark,
+        var dialog = new ContentDialog { XamlRoot = xamlRoot,
             Title = source is null ? "New Playlist" : "Add to Playlist", Content = content,
             PrimaryButtonText = source is null ? "Create" : "Add", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
         bool loading = false, writing = false, uncertain = false;
@@ -249,7 +249,7 @@ public sealed partial class MainWindow
         sync();
         RefreshPlaylistActionAvailability();
         ContentDialogResult result;
-        try { result = await dialog.ShowAsync(); }
+        try { result = await ShowJamDialogAsync(dialog); }
         catch (InvalidOperationException) { return; } // Another window-modal operation may have opened first.
         finally
         {

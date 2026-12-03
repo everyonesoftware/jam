@@ -297,16 +297,17 @@ test('sidebar uses borderless navigation rather than default outlined buttons', 
   }
 });
 
-test('slider template brushes stay sage across pointer states, including disabled playback', () => {
+test('slider template brushes follow the live palette across pointer states, including disabled playback', () => {
+  const brushes = readFileSync(new URL('../Music.App/JamThemeBrushes.cs', import.meta.url), 'utf8');
   for (const part of ['SliderThumbBackground', 'SliderTrackValueFill']) {
-    for (const state of ['', 'PointerOver', 'Pressed', 'Disabled']) {
-      const color = state === 'Disabled' ? '#65765e' : '#c0d7ae';
-      assert.match(shell, new RegExp(`<SolidColorBrush x:Key="${part}${state}" Color="${color}"`));
+    for (const [state, role] of [['', 'Fill'], ['PointerOver', 'HoverFill'], ['Pressed', 'PressFill'], ['Disabled', 'DisabledFill']]) {
+      assert.match(brushes, new RegExp(`Map\\(${role},[^;]*"${part}${state}"`));
     }
   }
   for (const state of ['', 'PointerOver', 'Pressed', 'Disabled']) {
-    assert.match(shell, new RegExp(`<SolidColorBrush x:Key="SliderTrackFill${state}" Color="#526052"`));
+    assert.match(brushes, new RegExp(`Map\\(${state === 'Disabled' ? 'DisabledTrack' : 'Track'},[^;]*"SliderTrackFill${state}"`));
   }
+  assert.match(brushes, /Track.Color = highContrast \? SystemColor\(SystemRole.ButtonText\)/);
 });
 
 test('player uses one icon vocabulary, balanced columns, and independent output label', () => {

@@ -14,7 +14,7 @@ test('album and playlist detail group Play, Shuffle, the device menu on the left
   assert.match(controls, /Width = 56, Height = 56, CornerRadius = new CornerRadius\(28\)/);
   assert.match(controls, /var shuffle = new Button[^;]*MinWidth = 0/s);
   assert.match(controls, /var play = new Button[^;]*MinWidth = 0/s);
-  assert.match(controls, /Background = Sage/);
+  assert.match(controls, /JamThemeBrushes.StyleFilledButton\(play, usesFixedFill: true\)/);
   assert.match(controls, /var group = new StackPanel \{ Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Left \}/);
   assert.match(controls, /group.Children.Add\(play\);\s*group.Children.Add\(shuffle\);\s*group.Children.Add\(device\)/);
   assert.match(controls, /transport.Children.Add\(group\)/);
@@ -43,11 +43,11 @@ test('detail callbacks fence account, collection, loading/error/offline and stal
   assert.match(start, /StartQueue\(prepared, 0\)/);
   assert.ok(start.indexOf('if (prepared is null) return') < start.indexOf('StartQueue(prepared, 0)'));
 });
-test('Play uses an explicitly dark filled triangle rather than an outlined font symbol', () => {
+test('Play uses a palette-aware filled triangle rather than an outlined font symbol', () => {
   const controls = ui();
   assert.match(controls, /var playIcon = new Polygon/);
   assert.match(controls, /Points = new PointCollection/);
-  assert.match(controls, /Fill = new SolidColorBrush\(ColorHelper.FromArgb\(255, 36, 52, 31\)\)/);
+  assert.match(controls, /Fill = JamThemeBrushes.OnAccent/);
   assert.match(controls, /var play = new Button \{ Content = playIcon/);
   assert.doesNotMatch(controls, /Symbol.Play/);
 });

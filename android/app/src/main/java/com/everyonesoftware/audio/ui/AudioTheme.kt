@@ -3,23 +3,42 @@ package com.everyonesoftware.audio.ui
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-private val AudioColors = darkColorScheme(
-    primary = Color(0xFFC0D7AE), onPrimary = Color(0xFF24341F),
-    primaryContainer = Color(0xFF323E35), onPrimaryContainer = Color(0xFFEDF0E9),
-    secondary = Color(0xFFAAB4A9), onSecondary = Color(0xFF1C211F),
-    background = Color(0xFF1C211F), onBackground = Color(0xFFEDF0E9),
-    surface = Color(0xFF262E29), onSurface = Color(0xFFEDF0E9),
-    surfaceContainerHigh = Color(0xFF354239), outlineVariant = Color(0xFF4B5A4E),
-    surfaceVariant = Color(0xFF323E35), onSurfaceVariant = Color(0xFFAAB4A9),
-    outline = Color(0xFF3A443D), error = Color(0xFFEFB5A3), onError = Color(0xFF352019),
+private fun JamPalette.colorScheme(mode: JamMode) =
+    (if (mode == JamMode.DARK) darkColorScheme(
+        error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
+    ) else lightColorScheme(
+        error = Color(0xFFBA1A1A), onError = Color.White,
+    )).copy(
+        primary = accent, onPrimary = onAccent, primaryContainer = raised, onPrimaryContainer = text,
+        secondary = accent, onSecondary = onAccent, secondaryContainer = raised, onSecondaryContainer = text,
+        tertiary = accent, onTertiary = onAccent, tertiaryContainer = raised, onTertiaryContainer = text,
+        background = background, onBackground = text, surface = surface, onSurface = text,
+        surfaceVariant = raised, onSurfaceVariant = muted, outline = muted, outlineVariant = border,
+        surfaceTint = accent, surfaceBright = surface, surfaceDim = background,
+        surfaceContainerLowest = background, surfaceContainerLow = surface, surfaceContainer = surface,
+        surfaceContainerHigh = raised, surfaceContainerHighest = raised,
+        inverseSurface = text, inverseOnSurface = background, inversePrimary = background,
+    )
+
+internal data class JamThemeControls(
+    val selection: JamThemeSelection,
+    val palettes: Map<JamThemeSelection, JamPalette>,
+    val onSelect: (JamThemeSelection) -> Unit,
 )
+
+internal val LocalJamTheme = compositionLocalOf<JamThemeControls> { error("AudioTheme is required") }
 
 private val AudioTypography = Typography(
     headlineLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 40.sp, lineHeight = 45.sp),
@@ -35,8 +54,16 @@ private val AudioTypography = Typography(
     labelSmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp),
 )
 
-/** Native system font and scalable type, with the approved warm-charcoal palette. */
 @Composable
-fun AudioTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = AudioColors, typography = AudioTypography, content = content)
+internal fun AudioTheme(
+    selection: JamThemeSelection = JamThemeSelection(),
+    onSelect: (JamThemeSelection) -> Unit = {},
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current.applicationContext
+    val palettes = remember(context) { loadJamPalettes(context) }
+    val scheme = remember(palettes, selection) { palettes.getValue(selection).colorScheme(selection.mode) }
+    CompositionLocalProvider(LocalJamTheme provides JamThemeControls(selection, palettes, onSelect)) {
+        MaterialTheme(colorScheme = scheme, typography = AudioTypography, content = content)
+    }
 }

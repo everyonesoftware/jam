@@ -25,7 +25,7 @@ test('native confirmation gate precedes the only delete write and restores focus
   assert.match(source, /song list from your music server\. The songs themselves stay in your library/);
   assert.match(source, /can’t be undone/);
   assert.match(source, /CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close/);
-  assert.match(source, /playlistDialog = dialog;[\s\S]*?await dialog.ShowAsync\(\)[\s\S]*?result != ContentDialogResult.Primary \|\| !current\(\)\) return;[\s\S]*?await target.DeletePlaylistAsync\(playlist, current, owner.Token\)/);
+  assert.match(source, /playlistDialog = dialog;[\s\S]*?await ShowJamDialogAsync\(dialog\)[\s\S]*?result != ContentDialogResult.Primary \|\| !current\(\)\) return;[\s\S]*?await target.DeletePlaylistAsync\(playlist, current, owner.Token\)/);
   assert.match(source, /finally[\s\S]*?playlistDialog = null;[\s\S]*?launcher.Focus\(FocusState.Programmatic\)/);
 });
 

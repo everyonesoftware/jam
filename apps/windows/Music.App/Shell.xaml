@@ -1,4 +1,4 @@
-<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="Shell" RequestedTheme="Dark" Background="#1c211f">
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="Shell" Background="{StaticResource JamBackground}">
   <Grid.Resources>
     <ControlTemplate x:Key="LibrarySongsTemplate" TargetType="ListView">
       <ItemsPresenter/>
@@ -6,38 +6,15 @@
     <DataTemplate x:Key="DetailRowTemplate">
       <Grid/>
     </DataTemplate>
-    <SolidColorBrush x:Key="Sage" Color="#c0d7ae"/>
-    <SolidColorBrush x:Key="SettingsCardBackground" Color="#2a332d"/>
-    <SolidColorBrush x:Key="SettingsCardBorder" Color="#39453d"/>
-    <SolidColorBrush x:Key="Muted" Color="#acb8ae"/>
-    <!-- Override the native Slider template resources, not only Foreground. -->
-    <SolidColorBrush x:Key="SliderThumbBackground" Color="#c0d7ae"/>
-    <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#c0d7ae"/>
-    <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#c0d7ae"/>
-    <SolidColorBrush x:Key="SliderThumbBackgroundDisabled" Color="#65765e"/>
-    <SolidColorBrush x:Key="SliderTrackValueFill" Color="#c0d7ae"/>
-    <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#c0d7ae"/>
-    <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="#c0d7ae"/>
-    <SolidColorBrush x:Key="SliderTrackValueFillDisabled" Color="#65765e"/>
-    <SolidColorBrush x:Key="SliderTrackFill" Color="#526052"/>
-    <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="#526052"/>
-    <SolidColorBrush x:Key="SliderTrackFillPressed" Color="#526052"/>
-    <SolidColorBrush x:Key="SliderTrackFillDisabled" Color="#526052"/>
     <!-- Android-style marker; the native Slider still owns track, input and states. -->
     <ControlTemplate x:Key="PlayerSliderThumbTemplate" TargetType="Thumb">
       <Grid Background="Transparent">
-        <Border Width="12" Height="32" Background="#242c28" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <Border Width="12" Height="32" Background="{StaticResource JamSurface}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         <Border Width="4" Height="28" CornerRadius="2" Background="{TemplateBinding Background}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
       </Grid>
     </ControlTemplate>
-    <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#354239"/>
-    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#41513f"/>
-    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#354239"/>
-    <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#c0d7ae"/>
-    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#c0d7ae"/>
-    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#c0d7ae"/>
     <Style TargetType="FontIcon"><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="18"/></Style>
-    <Style TargetType="TextBlock"><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="Foreground" Value="#edf0e9"/></Style>
+    <Style TargetType="TextBlock"><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="Foreground" Value="{StaticResource JamText}"/></Style>
     <Style TargetType="Button"><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="CornerRadius" Value="5"/></Style>
     <Style x:Key="NavigationButtonStyle" TargetType="Button">
       <Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="14"/>
@@ -48,7 +25,7 @@
     </Style>
     <Style x:Key="TransportButtonStyle" TargetType="Button">
       <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="16"/>
-      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#edf0e9"/>
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource JamText}"/>
       <Setter Property="BorderThickness" Value="0"/><Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/>
       <Setter Property="MinWidth" Value="0"/><Setter Property="Padding" Value="0"/><Setter Property="CornerRadius" Value="5"/>
     </Style>
@@ -77,14 +54,12 @@
                 <VisualState x:Name="CollapseUp"/>
               </VisualStateGroup>
             </VisualStateManager.VisualStateGroups>
-            <Border BorderBrush="#39453d" BorderThickness="0,0,0,1">
+            <Border BorderBrush="{StaticResource SettingsCardBorder}" BorderThickness="0,0,0,1">
               <ToggleButton x:Name="ExpanderHeader" MinHeight="54" Padding="10,0" Background="Transparent" BorderThickness="0" CornerRadius="0"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" UseSystemFocusVisuals="True"
                             IsEnabled="{TemplateBinding IsEnabled}" IsChecked="{Binding Path=IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
                 <ToggleButton.Resources>
                   <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="Transparent"/>
-                  <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#20394233"/>
-                  <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#30394233"/>
                 </ToggleButton.Resources>
                 <Grid ColumnSpacing="8">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -103,13 +78,25 @@
         </ControlTemplate>
       </Setter.Value></Setter>
     </Style>
+    <Style x:Key="JamChoiceStyle" TargetType="RadioButton">
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="MinHeight" Value="38"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="UseSystemFocusVisuals" Value="True"/>
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <ContentPresenter Background="Transparent" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
     <Style x:Key="OutputRouteStyle" TargetType="RadioButton">
       <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Setter Property="UseSystemFocusVisuals" Value="True"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="Card" Background="#242f28" BorderBrush="#778575" BorderThickness="1" CornerRadius="14" MinHeight="76" Padding="12">
+            <Border x:Name="Card" Background="{StaticResource JamSurface}" BorderBrush="{StaticResource SettingsCardBorder}" BorderThickness="1" CornerRadius="14" MinHeight="76" Padding="12">
               <VisualStateManager.VisualStateGroups>
                 <VisualStateGroup x:Name="CommonStates">
                   <VisualState x:Name="Normal"/>
@@ -120,7 +107,7 @@
                 <VisualStateGroup x:Name="CheckStates">
                   <VisualState x:Name="Unchecked"/>
                   <VisualState x:Name="Checked"><VisualState.Setters>
-                    <Setter Target="Card.Background" Value="#354239"/><Setter Target="Card.BorderBrush" Value="#c0d7ae"/>
+                    <Setter Target="Card.Background" Value="{StaticResource JamRaised}"/><Setter Target="Card.BorderBrush" Value="{StaticResource Sage}"/>
                     <Setter Target="SelectedDot.Visibility" Value="Visible"/>
                   </VisualState.Setters></VisualState>
                 </VisualStateGroup>
@@ -129,8 +116,8 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
                 <Grid Grid.Column="1" Width="20" Height="20" VerticalAlignment="Center">
-                  <Ellipse Stroke="#c0d7ae" StrokeThickness="2"/>
-                  <Ellipse x:Name="SelectedDot" Fill="#c0d7ae" Width="10" Height="10" Visibility="Collapsed"/>
+                  <Ellipse Stroke="{StaticResource Sage}" StrokeThickness="2"/>
+                  <Ellipse x:Name="SelectedDot" Fill="{StaticResource Sage}" Width="10" Height="10" Visibility="Collapsed"/>
                 </Grid>
               </Grid>
             </Border>
@@ -140,10 +127,10 @@
     </Style>
   </Grid.Resources>
   <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="*"/><RowDefinition Height="112"/></Grid.RowDefinitions>
-  <Border x:Name="TitleBar" Background="#242c28" Padding="18,0,150,0"><StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"><Image x:Name="AppIcon" Width="22" Height="22" IsHitTestVisible="False"/><TextBlock Text="Jam" VerticalAlignment="Center"/></StackPanel></Border>
+  <Border x:Name="TitleBar" Background="{StaticResource JamSurface}" Padding="18,0,150,0"><StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"><Image x:Name="AppIcon" Width="22" Height="22" IsHitTestVisible="False"/><TextBlock Text="Jam" VerticalAlignment="Center"/></StackPanel></Border>
   <Grid Grid.Row="1">
     <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <Grid Background="#242c28" Padding="12,22,12,16">
+    <Grid Background="{StaticResource JamSurface}" Padding="12,22,12,16">
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <StackPanel Spacing="6">
         <Button x:Name="LibraryNav" Style="{StaticResource NavigationButtonStyle}"><StackPanel Orientation="Horizontal" Spacing="14"><FontIcon Glyph="&#xE8F1;"/><TextBlock Text="Library"/></StackPanel></Button>
@@ -203,58 +190,13 @@
                     <StackPanel x:Name="ChangelogContent" Spacing="12">
                       <StackPanel.Resources>
                         <ResourceDictionary>
-                          <!-- Scoped native HyperlinkButton states: do not recolor other shell links. -->
-                          <ResourceDictionary.ThemeDictionaries>
-                            <ResourceDictionary x:Key="Default">
-                              <SolidColorBrush x:Key="HyperlinkButtonBackground" Color="#2a312c"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBorderBrush" Color="#545e56"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="#bbd8c1"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBackgroundPointerOver" Color="#34483a"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBorderBrushPointerOver" Color="#8daf96"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver" Color="#bbd8c1"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBackgroundPressed" Color="#263e2f"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBorderBrushPressed" Color="#8daf96"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed" Color="#bbd8c1"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBackgroundDisabled" Color="#2a312c"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBorderBrushDisabled" Color="#545e56"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonForegroundDisabled" Color="#7d8b80"/>
-                            </ResourceDictionary>
-                            <ResourceDictionary x:Key="Light">
-                              <SolidColorBrush x:Key="HyperlinkButtonBackground" Color="#e5ebe4"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBorderBrush" Color="#819184"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="#315e3d"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBackgroundPointerOver" Color="#d5e4d5"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBorderBrushPointerOver" Color="#496e51"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver" Color="#244f30"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBackgroundPressed" Color="#c6d9c7"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBorderBrushPressed" Color="#496e51"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed" Color="#244f30"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBackgroundDisabled" Color="#e5ebe4"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBorderBrushDisabled" Color="#a0aaa0"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonForegroundDisabled" Color="#758176"/>
-                            </ResourceDictionary>
-                            <ResourceDictionary x:Key="HighContrast">
-                              <SolidColorBrush x:Key="HyperlinkButtonBackground" Color="{ThemeResource SystemColorWindowColor}"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBorderBrush" Color="{ThemeResource SystemColorHotlightColor}"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="{ThemeResource SystemColorHotlightColor}"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBorderBrushPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBackgroundPressed" Color="{ThemeResource SystemColorHighlightColor}"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBorderBrushPressed" Color="{ThemeResource SystemColorHighlightTextColor}"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBackgroundDisabled" Color="{ThemeResource SystemColorWindowColor}"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonBorderBrushDisabled" Color="{ThemeResource SystemColorGrayTextColor}"/>
-                              <SolidColorBrush x:Key="HyperlinkButtonForegroundDisabled" Color="{ThemeResource SystemColorGrayTextColor}"/>
-                            </ResourceDictionary>
-                          </ResourceDictionary.ThemeDictionaries>
                           <!-- Keep the SDK template, keyboard activation, automation peer and focus visuals. -->
                           <Style x:Key="CommitLinkStyle" TargetType="HyperlinkButton">
                             <Setter Property="FontFamily" Value="Consolas"/>
                             <Setter Property="FontSize" Value="14"/>
-                            <Setter Property="Background" Value="{ThemeResource HyperlinkButtonBackground}"/>
-                            <Setter Property="BorderBrush" Value="{ThemeResource HyperlinkButtonBorderBrush}"/>
-                            <Setter Property="Foreground" Value="{ThemeResource HyperlinkButtonForeground}"/>
+                            <Setter Property="Background" Value="{StaticResource JamSurface}"/>
+                            <Setter Property="BorderBrush" Value="{StaticResource SettingsCardBorder}"/>
+                            <Setter Property="Foreground" Value="{StaticResource JamLinkText}"/>
                             <Setter Property="BorderThickness" Value="1"/>
                             <Setter Property="CornerRadius" Value="4"/>
                             <Setter Property="Padding" Value="6,0"/>
@@ -272,6 +214,17 @@
                 </Expander>
               </ContentControl>
             </StackPanel>
+            <StackPanel Spacing="12">
+              <TextBlock Text="Theme" FontSize="21" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/>
+              <Border Background="{StaticResource SettingsCardBackground}" BorderBrush="{StaticResource SettingsCardBorder}" BorderThickness="1" CornerRadius="6" Padding="20">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Choose how Jam looks on this device." Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <TextBlock Text="Appearance" FontWeight="SemiBold"/>
+                  <StackPanel x:Name="ThemeModes" Orientation="Horizontal" Spacing="8" AutomationProperties.Name="Appearance"/>
+                  <Grid x:Name="ThemeChoices" ColumnSpacing="8" RowSpacing="8" AutomationProperties.Name="Flavor"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
             <StackPanel Spacing="12"><TextBlock Text="Connection" FontSize="21" FontWeight="SemiBold"/><TextBlock Text="Connect to your Navidrome server over HTTPS. Your password is stored in Windows Credential Locker, never in the profile file." Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
               <Border Background="{StaticResource SettingsCardBackground}" BorderBrush="{StaticResource SettingsCardBorder}" BorderThickness="1" CornerRadius="6" Padding="20"><StackPanel Spacing="12">
                 <TextBox x:Name="ConnectionName" Header="Connection name" PlaceholderText="Name"/>
@@ -282,6 +235,7 @@
                 <TextBlock x:Name="ConnectionStatus" Text="Not connected" TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
               </StackPanel></Border>
             </StackPanel>
+            <ContentControl x:Name="StorageSettingsHost" HorizontalContentAlignment="Stretch" IsTabStop="False"/>
             <StackPanel Spacing="10"><TextBlock Text="Connection info" FontSize="21" FontWeight="SemiBold"/><Border Background="{StaticResource SettingsCardBackground}" BorderBrush="{StaticResource SettingsCardBorder}" BorderThickness="1" CornerRadius="6" Padding="20"><StackPanel Spacing="8"><TextBlock x:Name="ConnectionInfo" Text="No saved connection." TextWrapping="Wrap"/><Button x:Name="TestConnectionButton" Content="Test connection" IsEnabled="False" HorizontalAlignment="Left"/></StackPanel></Border></StackPanel>
           </StackPanel>
           </Grid>
@@ -323,7 +277,7 @@
                   AutomationProperties.Name="Artist albums"/>
       </Grid>
     </Grid>
-    <Border Grid.Column="2" x:Name="QueuePane" Width="292" Visibility="Collapsed" BorderBrush="#39453d" BorderThickness="1,0,0,0" Background="#242c28" Padding="16">
+    <Border Grid.Column="2" x:Name="QueuePane" Width="292" Visibility="Collapsed" BorderBrush="{StaticResource SettingsCardBorder}" BorderThickness="1,0,0,0" Background="{StaticResource JamSurface}" Padding="16">
       <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <Grid Margin="0,0,0,12">
@@ -337,7 +291,7 @@
       </Grid>
     </Border>
   </Grid>
-  <Border Grid.Row="2" Background="#242c28" BorderBrush="#39453d" BorderThickness="0,1,0,0" Padding="18,7,18,8">
+  <Border Grid.Row="2" Background="{StaticResource JamSurface}" BorderBrush="{StaticResource SettingsCardBorder}" BorderThickness="0,1,0,0" Padding="18,7,18,8">
     <Grid x:Name="PlayerComposition">
       <Grid.RowDefinitions><RowDefinition Height="48"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <!-- Keep Play centered while letting metadata use the space up to Previous. -->
@@ -347,7 +301,7 @@
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <Grid x:Name="PlayerMetadata">
             <Grid.ColumnDefinitions><ColumnDefinition Width="48"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <Border Width="44" Height="44" Background="#354239" CornerRadius="4"><Image x:Name="CurrentArt" Stretch="UniformToFill"/></Border>
+            <Border Width="44" Height="44" Background="{StaticResource JamRaised}" CornerRadius="4"><Image x:Name="CurrentArt" Stretch="UniformToFill"/></Border>
             <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
               <Grid HorizontalAlignment="Left">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -361,7 +315,7 @@
             <PathIcon Width="16" Height="16" Data="M 0,0 L 2,0 L 2,16 L 0,16 Z M 4,8 L 16,0 L 16,16 Z"/>
           </Button>
         </Grid>
-        <Button Grid.Column="1" x:Name="PlayButton" Style="{StaticResource TransportButtonStyle}" Background="{StaticResource Sage}" Foreground="#24341f" Width="44" Height="44" CornerRadius="22" VerticalAlignment="Center" AutomationProperties.Name="Play">
+        <Button Grid.Column="1" x:Name="PlayButton" Style="{StaticResource TransportButtonStyle}" Background="{StaticResource JamAccentFill}" Foreground="{StaticResource JamOnAccent}" Width="44" Height="44" CornerRadius="22" VerticalAlignment="Center" AutomationProperties.Name="Play">
           <Grid Width="16" Height="18">
             <PathIcon x:Name="PlayerPlayIcon" Width="16" Height="18" Data="M 2,0 L 16,9 L 2,18 Z"/>
             <PathIcon x:Name="PlayerPauseIcon" Visibility="Collapsed" Width="16" Height="18" Data="M 1,0 L 6,0 L 6,18 L 1,18 Z M 10,0 L 15,0 L 15,18 L 10,18 Z"/>

@@ -1,0 +1,14 @@
+[
+  { "flavor": "strawberry", "mode": "dark", "background": "#23181d", "surface": "#2e2027", "raised": "#422934", "border": "#654454", "accent": "#f9a4ae", "onAccent": "#3c1824", "text": "#fff1f4", "muted": "#dfb8c3" },
+  { "flavor": "strawberry", "mode": "light", "background": "#fdecf0", "surface": "#fff8fa", "raised": "#f7dce4", "border": "#c99aa8", "accent": "#9d3051", "onAccent": "#fff6f8", "text": "#42202e", "muted": "#794759" },
+  { "flavor": "blackberry", "mode": "dark", "background": "#201925", "surface": "#2a2130", "raised": "#3a2a46", "border": "#5c4669", "accent": "#dbb6f5", "onAccent": "#301a40", "text": "#fbf1ff", "muted": "#cbb8d6" },
+  { "flavor": "blackberry", "mode": "light", "background": "#f3eaf8", "surface": "#fcf8fe", "raised": "#e9d9f1", "border": "#b9a0c5", "accent": "#75408c", "onAccent": "#fff8ff", "text": "#3c2548", "muted": "#685272" },
+  { "flavor": "blueberry", "mode": "dark", "background": "#171f2e", "surface": "#202a3d", "raised": "#2c3954", "border": "#465979", "accent": "#adc6ff", "onAccent": "#192943", "text": "#f0f5ff", "muted": "#b4c3de" },
+  { "flavor": "blueberry", "mode": "light", "background": "#eaf0ff", "surface": "#f8faff", "raised": "#d9e4fc", "border": "#9eafd4", "accent": "#385dae", "onAccent": "#f8faff", "text": "#233455", "muted": "#4d6087" },
+  { "flavor": "apricot", "mode": "dark", "background": "#281e1a", "surface": "#342723", "raised": "#4b352c", "border": "#765646", "accent": "#ffc5a3", "onAccent": "#44251b", "text": "#fff3e9", "muted": "#e2bfab" },
+  { "flavor": "apricot", "mode": "light", "background": "#fff3e4", "surface": "#fffaf2", "raised": "#f4e1ca", "border": "#c39b80", "accent": "#914324", "onAccent": "#fff8ef", "text": "#39251d", "muted": "#6f4d3d" },
+  { "flavor": "orange", "mode": "dark", "background": "#281a14", "surface": "#36241a", "raised": "#4c2e1c", "border": "#785339", "accent": "#ffad65", "onAccent": "#3d210e", "text": "#fff1e6", "muted": "#e3c1a5" },
+  { "flavor": "orange", "mode": "light", "background": "#ffeddb", "surface": "#fff8ef", "raised": "#ffddb7", "border": "#c99870", "accent": "#a34208", "onAccent": "#fff7ea", "text": "#432614", "muted": "#795034" },
+  { "flavor": "apple", "mode": "dark", "background": "#1b2318", "surface": "#252f20", "raised": "#35432b", "border": "#54694a", "accent": "#c1e88f", "onAccent": "#263715", "text": "#f2f8e9", "muted": "#bccda9" },
+  { "flavor": "apple", "mode": "light", "background": "#edf4df", "surface": "#f8faef", "raised": "#dce9c6", "border": "#a2b487", "accent": "#3d661f", "onAccent": "#f7ffea", "text": "#25311d", "muted": "#496039" }
+]

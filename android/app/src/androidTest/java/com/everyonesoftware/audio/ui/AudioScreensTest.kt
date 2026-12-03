@@ -961,7 +961,7 @@ class AudioScreensTest {
                 val pixels = compose.onRoot().captureToImage().toPixelMap()
                 assertEquals("Shuffle action retains neutral background", neutralShuffleBackground,
                     pixels[(shuffle.left + 8 * density).toInt(), shuffle.center.y.toInt()])
-                assertEquals("Sage Play", Color(0xFFC0D7AE), pixels[(play.left + 8 * density).toInt(), play.center.y.toInt()])
+                assertEquals("Dark Strawberry Play", Color(0xFFF9A4AE), pixels[(play.left + 8 * density).toInt(), play.center.y.toInt()])
                 captureOutputEvidence("compact-$prefix-transport-${dp.value.toInt()}", compose.onRoot())
                 compose.onNodeWithTag("$prefix-shuffle").performClick()
             }
@@ -1105,7 +1105,7 @@ class AudioScreensTest {
                 val mini = compose.onNodeWithTag("mini-player").fetchSemanticsNode().boundsInRoot
                 assertEquals("$screen: full-width mini-player", root.width, mini.width, 1f)
                 assertTrue("$screen: mini-player stays above system navigation", mini.bottom <= root.bottom)
-                assertEquals("$screen: lighter player", Color(0xFF354239), pixels[edgeX, mini.center.y.toInt()])
+                assertEquals("$screen: Dark Strawberry mini-player", Color(0xFF422934), pixels[edgeX, mini.center.y.toInt()])
                 compose.onNodeWithTag("mini-player-toggle").assertIsDisplayed().performClick()
             }
         }

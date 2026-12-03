@@ -48,12 +48,12 @@ public sealed partial class MainWindow
         var playIcon = new Polygon
         {
             Points = new PointCollection { new Windows.Foundation.Point(0, 0), new Windows.Foundation.Point(0, 20), new Windows.Foundation.Point(16, 10) },
-            Fill = new SolidColorBrush(ColorHelper.FromArgb(255, 36, 52, 31)),
+            Fill = JamThemeBrushes.OnAccent,
             Margin = new Thickness(3, 0, 0, 0)
         };
         var play = new Button { Content = playIcon, Width = 56, Height = 56, CornerRadius = new CornerRadius(28),
-            Background = Sage, Foreground = new SolidColorBrush(ColorHelper.FromArgb(255, 36, 52, 31)),
             Padding = new Thickness(0), MinWidth = 0, IsEnabled = available() };
+        JamThemeBrushes.StyleFilledButton(play, usesFixedFill: true);
         AutomationProperties.SetName(play, "Play " + identity.Kind + " in order");
         ToolTipService.SetToolTip(play, AutomationProperties.GetName(play));
         void start(bool shuffled)

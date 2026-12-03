@@ -9,6 +9,7 @@ public sealed partial class MainWindow
 {
     private void InitializePlayerControls()
     {
+        JamThemeBrushes.StyleFilledButton(C<Button>("PlayButton"));
         var slider = C<Slider>("SeekSlider");
         slider.Loaded += (_, _) =>
         {

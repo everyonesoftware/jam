@@ -132,7 +132,7 @@ public sealed partial class MainWindow
         if (trace is not null && string.IsNullOrWhiteSpace(artist.CoverArtId)) trace.Record(ArtworkTraceEvent.CoverMissing, traceCard);
         var panel = new Grid { Width = size, Height = size };
         WatchLibraryCoverViewport(panel, trace, traceCard);
-        panel.Children.Add(new Ellipse { Fill = new SolidColorBrush(ColorHelper.FromArgb(255, 53, 66, 57)) });
+        panel.Children.Add(new Ellipse { Fill = JamThemeBrushes.Raised });
         var placeholder = new SymbolIcon(Symbol.Contact) { Foreground = Muted, Width = size * .4, Height = size * .4 };
         AutomationProperties.SetName(placeholder, "Artist artwork unavailable");
         panel.Children.Add(placeholder);
@@ -170,9 +170,10 @@ public sealed partial class MainWindow
             connectionGate.IsCurrent(owner) && identity == detailIdentity && ReferenceEquals(capturedSongs, detailSongs), capturedSongs.Count);
         var group = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Left };
         var playIcon = new Polygon { Points = new PointCollection { new Windows.Foundation.Point(0, 0), new Windows.Foundation.Point(0, 20), new Windows.Foundation.Point(16, 10) },
-            Fill = new SolidColorBrush(ColorHelper.FromArgb(255, 36, 52, 31)), Margin = new Thickness(3, 0, 0, 0) };
+            Fill = JamThemeBrushes.OnAccent, Margin = new Thickness(3, 0, 0, 0) };
         var play = new Button { Content = playIcon, Width = 56, Height = 56, CornerRadius = new CornerRadius(28),
-            Background = Sage, MinWidth = 0, Padding = new Thickness(0), IsEnabled = available() };
+            MinWidth = 0, Padding = new Thickness(0), IsEnabled = available() };
+        JamThemeBrushes.StyleFilledButton(play, usesFixedFill: true);
         var shuffle = new Button { Content = new SymbolIcon(Symbol.Shuffle) { Foreground = Muted }, Width = 48, Height = 48,
             CornerRadius = new CornerRadius(24), MinWidth = 0, Padding = new Thickness(0), IsEnabled = available(), VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(play, "Play artist in order"); ToolTipService.SetToolTip(play, "Play artist in order");

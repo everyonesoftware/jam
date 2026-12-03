@@ -119,7 +119,7 @@ public sealed partial class MainWindow
         try
         {
             ContentDialogResult result;
-            try { result = await dialog.ShowAsync(); }
+            try { result = await ShowJamDialogAsync(dialog); }
             catch (InvalidOperationException) { return; } // Another window-modal operation opened first.
             if (result != ContentDialogResult.Primary || !current()) return;
             var (outcome, present) = await target.DeletePlaylistAsync(playlist, current, owner.Token);

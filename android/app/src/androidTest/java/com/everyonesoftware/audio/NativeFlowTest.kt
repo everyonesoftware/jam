@@ -356,7 +356,7 @@ class NativeFlowTest {
         Assert.assertTrue(mini.bottom <= root.bottom)
         val pixels = compose.onRoot().captureToImage().toPixelMap()
         val edgeX = (root.width - 2).toInt()
-        Assert.assertEquals(Color(0xFF354239), pixels[edgeX, mini.center.y.toInt()])
+        Assert.assertEquals(Color(0xFF422934), pixels[edgeX, mini.center.y.toInt()])
 
         capture("native-tonal-library")
         compose.onNodeWithTag("mini-player-toggle").performClick()

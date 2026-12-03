@@ -7,7 +7,8 @@ namespace Music.App;
 internal sealed class ProfileStore
 {
     private const string Resource = "EveryoneSoftware.Music";
-    public string DirectoryPath { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EveryoneSoftware", "Music");
+    internal static string LocalDirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EveryoneSoftware", "Music");
+    public string DirectoryPath => LocalDirectoryPath;
     private string ProfilePath => Path.Combine(DirectoryPath, "connection.json");
     public ProfileStore() => Directory.CreateDirectory(DirectoryPath);
     public ConnectionProfile? ReadProfile() => File.Exists(ProfilePath) ? JsonSerializer.Deserialize(File.ReadAllText(ProfilePath), PersistenceJsonContext.Default.ConnectionProfile) : null;

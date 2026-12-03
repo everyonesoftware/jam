@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jam — Theme mockups</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #151419; color: #f8f1f5; font: 15px/1.45 'Segoe UI', system-ui, sans-serif; }
+.board { max-width: 1160px; margin: auto; padding: 35px 28px; }
+.kicker { color: #f3abbc; font-size: 12px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; }
+.board h1 { font-size: clamp(29px, 5vw, 46px); line-height: 1.1; letter-spacing: -.045em; margin: 7px 0 9px; }
+.intro { color: #c8bcc5; margin: 0 0 23px; }
+[data-palette="strawberry"] { --bg:#23181d; --surface:#2e2027; --raised:#422934; --border:#654454; --accent:#f9a4ae; --ink:#3c1824; --text:#fff1f4; --muted:#dfb8c3; }
+[data-palette="blackberry"] { --bg:#201925; --surface:#2a2130; --raised:#3a2a46; --border:#5c4669; --accent:#dbb6f5; --ink:#301a40; --text:#fbf1ff; --muted:#cbb8d6; }
+[data-palette="blueberry"] { --bg:#171f2e; --surface:#202a3d; --raised:#2c3954; --border:#465979; --accent:#adc6ff; --ink:#192943; --text:#f0f5ff; --muted:#b4c3de; }
+[data-palette="apricot"] { --bg:#281e1a; --surface:#342723; --raised:#4b352c; --border:#765646; --accent:#ffc5a3; --ink:#44251b; --text:#fff3e9; --muted:#e2bfab; }
+[data-palette="orange"] { --bg:#281a14; --surface:#36241a; --raised:#4c2e1c; --border:#785339; --accent:#ffad65; --ink:#3d210e; --text:#fff1e6; --muted:#e3c1a5; }
+[data-palette="apple"] { --bg:#1b2318; --surface:#252f20; --raised:#35432b; --border:#54694a; --accent:#c1e88f; --ink:#263715; --text:#f2f8e9; --muted:#bccda9; }
+:is([data-mode="light"], [data-mode="light"] *)[data-palette="strawberry"] { --bg:#fdecf0; --surface:#fff8fa; --raised:#f7dce4; --border:#c99aa8; --accent:#9d3051; --ink:#fff6f8; --text:#42202e; --muted:#794759; }
+:is([data-mode="light"], [data-mode="light"] *)[data-palette="blackberry"] { --bg:#f3eaf8; --surface:#fcf8fe; --raised:#e9d9f1; --border:#b9a0c5; --accent:#75408c; --ink:#fff8ff; --text:#3c2548; --muted:#685272; }
+:is([data-mode="light"], [data-mode="light"] *)[data-palette="blueberry"] { --bg:#eaf0ff; --surface:#f8faff; --raised:#d9e4fc; --border:#9eafd4; --accent:#385dae; --ink:#f8faff; --text:#233455; --muted:#4d6087; }
+:is([data-mode="light"], [data-mode="light"] *)[data-palette="apricot"] { --bg:#fff3e4; --surface:#fffaf2; --raised:#f4e1ca; --border:#c39b80; --accent:#914324; --ink:#fff8ef; --text:#39251d; --muted:#6f4d3d; }
+:is([data-mode="light"], [data-mode="light"] *)[data-palette="orange"] { --bg:#ffeddb; --surface:#fff8ef; --raised:#ffddb7; --border:#c99870; --accent:#a34208; --ink:#fff7ea; --text:#432614; --muted:#795034; }
+:is([data-mode="light"], [data-mode="light"] *)[data-palette="apple"] { --bg:#edf4df; --surface:#f8faef; --raised:#dce9c6; --border:#a2b487; --accent:#3d661f; --ink:#f7ffea; --text:#25311d; --muted:#496039; }
+.window { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 16px; overflow: clip; }
+.appbar { display: flex; align-items: center; gap: 9px; background: var(--surface); padding: 11px 18px; border-bottom: 1px solid var(--border); font-weight: 650; }
+.appbar svg { width: 28px; height: 28px; }
+.appbar .path { color: var(--muted); font-size: 13px; font-weight: 400; margin-left: 6px; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(245px, .48fr); }
+.settings { padding: 21px 22px; }
+h2, h3, p { margin: 0; }
+h2 { font-size: 25px; font-weight: 650; letter-spacing: -.025em; margin-bottom: 15px; }
+h3 { font-size: 17px; font-weight: 650; }
+.quiet, .theme-help { color: var(--muted); font-size: 13px; }
+.settings-row { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 10px 13px; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; }
+.settings-row b { font-size: 14px; font-weight: 550; }
+.theme-section { margin: 17px 0; }
+.theme-help { margin: 3px 0 11px; }
+.appearance { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.appearance-title { font-size: 13px; font-weight: 600; }
+.mode-choices { display: flex; gap: 5px; margin: 0; padding: 0; border: 0; }
+.mode-choices .choice label { min-height: 36px; display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 13px; }
+.choices { margin: 0; padding: 0; border: 0; min-inline-size: 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.choice { min-width: 0; position: relative; }
+.choice input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.choice label { display: grid; gap: 5px; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 7px; cursor: pointer; height: 100%; }
+.choice label:hover { background: var(--raised); }
+.choice input:checked + label { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.choice input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+.swatch { display: grid; grid-template-columns: .55fr 1fr; gap: 5px; background: var(--bg); color: var(--text); height: 34px; padding: 5px; border: 1px solid var(--border); border-radius: 4px; }
+.swatch::before { content: ''; background: var(--raised); border-radius: 2px; }
+.swatch::after { content: ''; align-self: end; background: var(--accent); border-radius: 10px; width: 70%; height: 4px; }
+.name { display: flex; align-items: center; justify-content: space-between; gap: 2px; overflow-wrap: anywhere; font-size: 12px; font-weight: 650; }
+.check { flex: none; visibility: hidden; color: var(--accent); line-height: 1; }
+.choice input:checked + label .check { visibility: visible; }
+.settings-row + .settings-row { margin-top: 7px; }
+.player { min-width: 0; padding: 21px; background: var(--surface); border-left: 1px solid var(--border); }
+.preview-label { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; }
+.player h2 { margin: 4px 0 11px; font-size: 22px; }
+.art { width: min(100%, 230px); aspect-ratio: 1; display: block; border-radius: 9px; margin-bottom: 12px; }
+.track { font-size: 18px; font-weight: 650; }
+.progress { height: 5px; margin: 15px 0 5px; border-radius: 10px; background: var(--border); }
+.progress::before { content: ''; display: block; width: 39%; background: var(--accent); height: 100%; border-radius: inherit; }
+.times, .transport { display: flex; align-items: center; justify-content: space-between; }
+.times { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.transport { justify-content: center; gap: 22px; margin-top: 10px; }
+.transport svg { display: block; width: 17px; height: 17px; fill: currentColor; }
+.play { background: var(--accent); color: var(--ink); width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; }
+.note { margin-top: 11px; color: #c8bcc5; font-size: 12px; }
+.comparison:not([hidden]) { display: grid; gap: 15px; margin-top: 18px; padding: 20px; background: #1e1b22; border: 1px solid #3e3540; border-radius: 16px; }
+.comparison h2 { margin: 0; font-size: 22px; }
+.pairs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
+.pair h3 { margin-bottom: 5px; font-size: 14px; }
+.pair-variants { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.sample { padding: 8px; min-width: 0; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--text); font-size: 12px; font-weight: 650; }
+.sample-face { display: flex; align-items: center; gap: 5px; margin-top: 6px; padding: 5px; background: var(--surface); border-radius: 4px; }
+.sample-face::before { content: ''; flex: 1; height: 14px; background: var(--raised); border-radius: 3px; }
+.sample-face::after { content: '▶'; flex: none; display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; background: var(--accent); color: var(--ink); font-size: 8px; }
+@media (max-width: 720px) {
+  .board { padding: 24px 15px; }
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .player { border-left: 0; border-top: 1px solid var(--border); }
+  .art { width: min(100%, 190px); }
+  .pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 380px) {
+  .choices { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .pairs { grid-template-columns: minmax(0, 1fr); }
+  .settings, .player { padding-inline: 14px; }
+}
+</style>
+</head>
+<body>
+<main class="board">
+  <div class="kicker">Jam · Design study</div>
+  <h1>Pick a flavor</h1>
+  <p class="intro">Every flavor comes in Dark and Light. Try both in Settings.</p>
+  <div class="window" id="app" data-palette="strawberry" data-mode="dark">
+    <header class="appbar"><svg aria-hidden="true" viewBox="0 0 104 104"><rect width="104" height="104" rx="24" fill="#762747"/><path fill="#FFF0C9" d="M33 20h38a6 6 0 0 1 6 6v8H27v-8a6 6 0 0 1 6-6z"/><path fill="#F99197" d="M31 39h42l6 10v29a10 10 0 0 1-10 10H35a10 10 0 0 1-10-10V49z"/><path fill="#FFF0C9" d="M39 49h26a7 7 0 0 1 7 7v15a7 7 0 0 1-7 7H39a7 7 0 0 1-7-7V56a7 7 0 0 1 7-7z"/><path fill="#762747" d="M53 54v11a7 4.6 0 1 0 4 4V61l7-2v-6z"/><path fill="none" stroke="#F9AB78" stroke-width="2.5" stroke-linecap="round" d="M38 24v6M47 24v6M57 24v6M66 24v6"/></svg>Jam <span class="path">/ Settings</span></header>
+    <div class="workspace">
+      <section class="settings" aria-labelledby="settings-title">
+        <h2 id="settings-title">Settings</h2>
+        <div class="settings-row"><b>Updates</b></div>
+        <div class="theme-section">
+          <h3 id="theme-title">Theme</h3>
+          <p class="theme-help" id="theme-help">Choose how Jam looks on this device.</p>
+          <div class="appearance">
+            <span class="appearance-title" id="appearance-title">Appearance</span>
+            <fieldset class="mode-choices" aria-labelledby="appearance-title">
+              <div class="choice"><input type="radio" name="mode" id="mode-dark" value="dark" checked><label for="mode-dark">Dark <span class="check" aria-hidden="true">✓</span></label></div>
+              <div class="choice"><input type="radio" name="mode" id="mode-light" value="light"><label for="mode-light">Light <span class="check" aria-hidden="true">✓</span></label></div>
+            </fieldset>
+          </div>
+          <fieldset class="choices" aria-label="Flavor" aria-describedby="theme-help">
+            <div class="choice"><input type="radio" name="theme" id="strawberry" checked><label for="strawberry"><span class="swatch" data-palette="strawberry" aria-hidden="true"></span><span class="name">Strawberry <span class="check" aria-hidden="true">✓</span></span></label></div>
+            <div class="choice"><input type="radio" name="theme" id="blackberry"><label for="blackberry"><span class="swatch" data-palette="blackberry" aria-hidden="true"></span><span class="name">Blackberry <span class="check" aria-hidden="true">✓</span></span></label></div>
+            <div class="choice"><input type="radio" name="theme" id="blueberry"><label for="blueberry"><span class="swatch" data-palette="blueberry" aria-hidden="true"></span><span class="name">Blueberry <span class="check" aria-hidden="true">✓</span></span></label></div>
+            <div class="choice"><input type="radio" name="theme" id="apricot"><label for="apricot"><span class="swatch" data-palette="apricot" aria-hidden="true"></span><span class="name">Apricot <span class="check" aria-hidden="true">✓</span></span></label></div>
+            <div class="choice"><input type="radio" name="theme" id="orange"><label for="orange"><span class="swatch" data-palette="orange" aria-hidden="true"></span><span class="name">Orange <span class="check" aria-hidden="true">✓</span></span></label></div>
+            <div class="choice"><input type="radio" name="theme" id="apple"><label for="apple"><span class="swatch" data-palette="apple" aria-hidden="true"></span><span class="name">Apple <span class="check" aria-hidden="true">✓</span></span></label></div>
+          </fieldset>
+        </div>
+        <div class="settings-row"><b>Connection</b></div>
+        <div class="settings-row"><b>Storage</b></div>
+      </section>
+      <section class="player" aria-labelledby="player-title">
+        <div class="preview-label">Player preview</div>
+        <h2 id="player-title">Now playing</h2>
+        <svg class="art" role="img" aria-label="Sample album cover: a peach sun above blue and plum hills" viewBox="0 0 260 260">
+          <defs><linearGradient id="sky" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#373850"/><stop offset="1" stop-color="#b86d72"/></linearGradient><pattern id="grain" width="5" height="7" patternUnits="userSpaceOnUse"><path d="M1 1h1m2 4h1" stroke="#fff" stroke-opacity=".18"/></pattern></defs>
+          <path fill="url(#sky)" d="M0 0h260v260H0z"/><circle cx="163" cy="92" r="43" fill="#ffc388"/>
+          <path fill="#945766" d="M0 139c47-38 86-34 133-8s76 24 127-21v150H0z"/><path fill="#5d445e" d="M0 162c51-5 62 20 116 19 58-1 88-43 144-27v106H0z"/><path fill="#343953" d="M0 206c47 16 93-15 132-13s84 26 128 17v50H0z"/><path fill="#252b42" d="M0 222c49 1 68 32 130 28 55-3 76-24 130-18v28H0z"/><path fill="url(#grain)" d="M0 0h260v260H0z"/>
+        </svg>
+        <p class="track">Soft Focus</p><p class="quiet">The Night Orchard</p>
+        <div class="progress" aria-hidden="true"></div><div class="times"><span>1:24</span><span>3:36</span></div>
+        <div class="transport" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M5 5h2v14H5zm3 7 11-7v14z"/></svg>
+          <span class="play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+          <svg viewBox="0 0 24 24"><path d="M17 5h2v14h-2zM5 5l11 7-11 7z"/></svg>
+        </div>
+      </section>
+    </div>
+  </div>
+  <p class="note">Dark Strawberry is the default in this mockup. Theme choices here don’t change your installed app.</p>
+  <section class="comparison" aria-labelledby="comparison-title" hidden>
+    <h2 id="comparison-title">All flavors, Dark &amp; Light</h2>
+    <div class="pairs"></div>
+  </section>
+  <template id="pair-template">
+    <div class="pair"><h3></h3><div class="pair-variants">
+      <div class="sample" data-mode="dark">Dark <span class="sample-face" aria-hidden="true"></span></div>
+      <div class="sample" data-mode="light">Light <span class="sample-face" aria-hidden="true"></span></div>
+    </div></div>
+  </template>
+</main>
+<script>
+const app = document.querySelector('#app');
+const choices = document.querySelector('.choices');
+const modes = document.querySelector('.mode-choices');
+function applyTheme() {
+  app.dataset.palette = choices.querySelector('input:checked').id;
+  app.dataset.mode = modes.querySelector('input:checked').value;
+}
+app.addEventListener('change', applyTheme);
+window.addEventListener('pageshow', applyTheme);
+const pairs = document.querySelector('.pairs');
+for (const label of choices.querySelectorAll('label')) {
+  const pair = document.querySelector('#pair-template').content.cloneNode(true);
+  pair.querySelector('h3').textContent = label.querySelector('.name').firstChild.textContent.trim();
+  for (const sample of pair.querySelectorAll('.sample')) sample.dataset.palette = label.htmlFor;
+  pairs.append(pair);
+}
+document.querySelector('.comparison').hidden = false;
+</script>
+</body>
+</html>

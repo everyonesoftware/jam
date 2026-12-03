@@ -14,7 +14,7 @@ Read the [Android privacy policy](https://www.everyonesoftware.net/music/privacy
 
 ## Windows — first implementation checkpoint
 
-The native C#/WinUI 3 client is in `apps/windows/`, following the approved Familiar sage desktop design. It has a separate .NET protocol/SQLite core and tests, native XAML shell, connection settings backed by Windows Credential Locker, collection browsing, and Windows MediaPlayer integration. There is no embedded browser or production demo library.
+The native C#/WinUI 3 client is in `apps/windows/`. It has a separate .NET protocol/SQLite core and tests, native XAML shell, connection settings backed by Windows Credential Locker, collection browsing, and Windows MediaPlayer integration. There is no embedded browser or production demo library.
 
 Build commands, architecture, and explicit limitations are in [`apps/windows/README.md`](apps/windows/README.md). [Windows installer/release tooling](apps/windows/RELEASING.md) uses Velopack and a guarded, separate GitHub prerelease workflow; it does not change Android's release pipeline. Signing, in-app update controls, installation/upgrade testing, and Windows runtime verification remain separate work. Existing mockups are preserved at `mockups/windows-native-v3.html`.
 
@@ -47,6 +47,12 @@ One-time persistent signing secrets are required before publication. See [`andro
 On Windows and Android, **Shuffle Up next** is an icon-only action beside the Queue view's Up next heading. It randomizes the remaining songs without changing the current song or listening history; subsequent clicks reshuffle rather than undoing the order. The transport no longer includes a Shuffle toggle. See [queue behavior and acceptance](docs/QUEUE-SHUFFLE.md).
 
 The approved interactive study is `mockups/queue-shuffle/index.html`, including Android Now Playing without Shuffle. Run `node tests/queue-shuffle.mjs` to check the study independently; it also runs in `npm test`.
+
+## Themes
+
+On Android and Windows, choose **Settings → Theme** to switch between Dark and Light and pick Strawberry, Blackberry, Blueberry, Apricot, Orange, or Apple. Dark Strawberry is the default. Changes apply immediately, and each device remembers its own selection.
+
+Both clients use [`shared/themes/jam-palettes.json`](shared/themes/jam-palettes.json). The [interactive design study](mockups/jam-themes/index.html) compares all twelve palettes.
 
 ## Preserved design studies
 

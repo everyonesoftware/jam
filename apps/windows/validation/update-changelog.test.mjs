@@ -54,7 +54,7 @@ test('commit details use one native compare link and individual commit links wit
   // Merely constructing/reopening either disclosure must never launch or fetch.
   assert.doesNotMatch(panel, /LaunchUriAsync|HttpClient|Process\.Start|\.Click\s*\+=.*[Ll]ink|\.Expanding\s*\+=/);
 });
-test('commit links use scoped theme-aware dark boxes with native hover and keyboard focus', () => {
+test('commit links use scoped live palette brushes with native hover and keyboard focus', () => {
   const resources = shell.match(/<StackPanel x:Name="ChangelogContent"[^>]*>\s*<StackPanel.Resources>([\s\S]*?)<\/StackPanel.Resources>/)?.[1] ?? '';
   assert.ok(resources, 'link resources must be scoped to the changelog, not all shell links');
   const style = resources.match(/<Style x:Key="CommitLinkStyle" TargetType="HyperlinkButton">([\s\S]*?)<\/Style>/)?.[1] ?? '';
@@ -63,27 +63,21 @@ test('commit links use scoped theme-aware dark boxes with native hover and keybo
     ['BorderThickness', '1'], ['Padding', '6,0'], ['MinWidth', '0'], ['MinHeight', '24'],
     ['HorizontalAlignment', 'Left'], ['VerticalAlignment', 'Top'],
     ['IsTabStop', 'True'], ['UseSystemFocusVisuals', 'True'],
-    ['Background', '{ThemeResource HyperlinkButtonBackground}'],
-    ['BorderBrush', '{ThemeResource HyperlinkButtonBorderBrush}'],
-    ['Foreground', '{ThemeResource HyperlinkButtonForeground}'],
+    ['Background', '{StaticResource JamSurface}'],
+    ['BorderBrush', '{StaticResource SettingsCardBorder}'],
+    ['Foreground', '{StaticResource JamLinkText}'],
   ]) assert.ok(style.includes(`Property="${property}" Value="${value}"`), `${property} = ${value}`);
   assert.doesNotMatch(style, /Property="Template"/); // Keep pinned native hyperlink semantics and states.
-  const theme = key => resources.match(new RegExp(`<ResourceDictionary x:Key="${key}">([\\s\\S]*?)</ResourceDictionary>`))?.[1] ?? '';
-  const dark = theme('Default');
-  for (const [key, color] of [
-    ['HyperlinkButtonBackground', '#2a312c'], ['HyperlinkButtonBorderBrush', '#545e56'],
-    ['HyperlinkButtonForeground', '#bbd8c1'],
-    ['HyperlinkButtonBackgroundPointerOver', '#34483a'], ['HyperlinkButtonBorderBrushPointerOver', '#8daf96'],
-  ]) assert.ok(dark.includes(`x:Key="${key}" Color="${color}"`), `dark ${key}`);
-  for (const name of ['Default', 'Light', 'HighContrast']) {
-    const dictionary = theme(name);
-    for (const state of ['', 'PointerOver', 'Pressed', 'Disabled']) {
-      for (const part of ['Background', 'Foreground', 'BorderBrush']) {
-        assert.ok(dictionary.includes(`x:Key="HyperlinkButton${part}${state}"`), `${name} ${part}${state}`);
-      }
-    }
+  assert.match(panel, /"PointerOver", "Pressed", "Disabled"/);
+  for (const [part, disabled, active] of [['Background', 'Surface', 'LinkInteractionBackground'], ['Foreground', 'DisabledText', 'LinkInteractionText'], ['BorderBrush', 'Border', 'LinkInteractionBorder']]) {
+    assert.ok(panel.includes(`link.Resources["HyperlinkButton${part}" + state] = disabled ? JamThemeBrushes.${disabled} : JamThemeBrushes.${active}`), part);
   }
-  assert.match(theme('HighContrast'), /\{ThemeResource SystemColorHotlightColor\}/);
-  assert.match(theme('HighContrast'), /\{ThemeResource SystemColorWindowColor\}/);
+  const brushes = readFileSync(new URL('../Music.App/JamThemeBrushes.cs', import.meta.url), 'utf8');
+  assert.match(brushes, /Map\(LinkText, "JamLinkText"\)/);
+  assert.match(brushes, /LinkText.Color = highContrast \? SystemColor\(SystemRole.Hotlight\)/);
+  assert.match(brushes, /LinkInteractionBackground.Color = highContrast \? Fill.Color/);
+  assert.match(brushes, /LinkInteractionText.Color = highContrast \? OnAccent.Color/);
+  assert.match(brushes, /Fill.Color = highContrast \? SystemColor\(SystemRole.Highlight\)/);
+  assert.match(brushes, /OnAccent.Color = highContrast \? SystemColor\(SystemRole.HighlightText\)/);
   assert.match(panel, /Style = \(Style\)notesContent.Resources\["CommitLinkStyle"\]/);
 });

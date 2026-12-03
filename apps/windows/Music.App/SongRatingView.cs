@@ -96,9 +96,7 @@ internal static class SongRatingView
         IsHitTestVisible = false
     };
 
-    private static SolidColorBrush RatingBrush(bool filled) => new(filled
-        ? ColorHelper.FromArgb(255, 192, 215, 174)
-        : ColorHelper.FromArgb(255, 172, 184, 174));
+    private static SolidColorBrush RatingBrush(bool filled) => filled ? JamThemeBrushes.Accent : JamThemeBrushes.Muted;
 
     private static void IsolateActivation(UIElement target)
     {

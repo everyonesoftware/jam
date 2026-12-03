@@ -931,7 +931,7 @@ private fun Settings(state: AudioUiState, actions: AudioUiActions, home: Screen)
     val context = LocalContext.current
     var browserError by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
-        Header("Server & libraries", "Connection settings", back = { actions.showScreen(state.backDestination) })
+        Header("Settings", back = { actions.showScreen(state.backDestination) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Surface(Modifier.fillMaxWidth().testTag("settings-updates").clickable { actions.showScreen(Screen.UPDATES) }, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                 Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -942,7 +942,9 @@ private fun Settings(state: AudioUiState, actions: AudioUiActions, home: Screen)
                     Icon(Icons.Default.ChevronRight, null)
                 }
             }
+            ThemeSettings()
             HorizontalDivider()
+            Text("Connection", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             Hint("Connections on this device. Listening sessions stay separate for each server.")
             state.connections.forEach { connection ->
                 Surface(shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, if (connection.id == state.connection?.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)) {

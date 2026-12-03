@@ -49,7 +49,7 @@ public sealed partial class MusicApplication : Application, Microsoft.UI.Xaml.Ma
         // Application.Start invokes the constructor before the internal core application
         // exists. Runtime-XAML resources must wait until launch, before loading the shell.
         Resources.MergedDictionaries.Add(new XamlControlsResources());
-        Resources["SystemAccentColor"] = Windows.UI.Color.FromArgb(255, 192, 215, 174);
+        JamThemeBrushes.Install(Resources);
         window = new MainWindow();
         window.Activate();
 #if MUSIC_NATIVE_ACCEPTANCE

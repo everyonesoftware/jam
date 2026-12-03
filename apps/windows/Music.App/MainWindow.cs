@@ -56,8 +56,8 @@ public sealed partial class MainWindow : Window
     private Windows.Storage.Streams.IRandomAccessStream? localStream;
     private Windows.Foundation.TypedEventHandler<MediaPlayer, object>? openedHandler;
     private T C<T>(string name) where T : class => (T)root.FindName(name);
-    private static readonly SolidColorBrush Sage = new(ColorHelper.FromArgb(255, 192, 215, 174));
-    private static readonly SolidColorBrush Muted = new(ColorHelper.FromArgb(255, 172, 184, 174));
+    private static SolidColorBrush Sage => JamThemeBrushes.Accent;
+    private static SolidColorBrush Muted => JamThemeBrushes.Muted;
 
     public MainWindow()
     {
@@ -74,16 +74,15 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Music.ico"));
         C<Image>("AppIcon").Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(
             new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Music.png")));
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(C<Border>("TitleBar"));
+        InitializeJamTheme();
         var installedVersion = Assembly.GetExecutingAssembly().GetName().Version!.ToString(3);
         updatesPanel = new WindowsUpdatesPanel(root, DispatcherQueue, installedVersion, () =>
             TrySavePlayback()
                 ? Task.CompletedTask
                 : Task.FromException(new IOException("Session could not be saved.")));
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(C<Border>("TitleBar"));
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1240, 850));
-        AppWindow.TitleBar.ButtonBackgroundColor = ColorHelper.FromArgb(255, 36, 44, 40);
-        AppWindow.TitleBar.ButtonForegroundColor = ColorHelper.FromArgb(255, 237, 240, 233);
         foreach (var entry in new[] { ("LibraryNav", "library"), ("PlaylistsNav", "playlists"), ("AlbumsNav", "albums"), ("ArtistsNav", "artists"), ("SongsNav", "songs"), ("SettingsNav", "settings") })
         { string target = entry.Item2; C<Button>(entry.Item1).Click += async (_, _) => await NavigateAsync(target); }
         C<Button>("WelcomeConnect").Click += async (_, _) => await NavigateAsync("settings");
@@ -159,7 +158,7 @@ public sealed partial class MainWindow : Window
         timer.Interval = TimeSpan.FromSeconds(1);
         timer.Tick += (_, _) => Tick();
         root.Loaded += async (_, _) => { if (!initialized) { initialized = true; await InitializeAsync(); } };
-        Closed += (_, _) => { ReleaseLibraryScrollHost(); Shutdown(); };
+        Closed += (_, _) => { ReleaseJamTheme(); ReleaseLibraryScrollHost(); Shutdown(); };
 
         SetNavigation();
         RenderQueue();
@@ -459,7 +458,7 @@ public sealed partial class MainWindow : Window
         foreach (var entry in new[] { ("LibraryNav", "library"), ("PlaylistsNav", "playlists"), ("AlbumsNav", "albums"), ("ArtistsNav", "artists"), ("SongsNav", "songs"), ("SettingsNav", "settings") })
         {
             var button = C<Button>(entry.Item1);
-            button.Background = entry.Item2 == page ? new SolidColorBrush(ColorHelper.FromArgb(255, 53, 66, 57)) : new SolidColorBrush(Colors.Transparent);
+            button.Background = entry.Item2 == page ? JamThemeBrushes.Raised : new SolidColorBrush(Colors.Transparent);
             AutomationProperties.SetHelpText(button, entry.Item2 == page ? "Current page" : "");
         }
     }
@@ -650,7 +649,7 @@ public sealed partial class MainWindow : Window
         if (card.Value is Artist artist) return ArtistCard(artist, layout, token, traceCard);
         var outer = new Grid { Tag = card.Value, Margin = new Thickness(0, 0, 12, 12), Padding = new Thickness(4), MinHeight = 60 };
         var art = new Image { Stretch = Stretch.UniformToFill, Width = layout == "grid" ? 156 : 48, Height = layout == "grid" ? 156 : 48 };
-        var cover = new Border { Background = new SolidColorBrush(ColorHelper.FromArgb(255, 53, 66, 57)), CornerRadius = new CornerRadius(5), Child = art };
+        var cover = new Border { Background = JamThemeBrushes.Raised, CornerRadius = new CornerRadius(5), Child = art };
         var copy = new StackPanel { Spacing = 4 };
         copy.Children.Add(song is null ? CardTitle(card) : SongTitle(song, 14)); copy.Children.Add(Text(card.Subtitle, 12, true));
         if (layout == "grid")
@@ -741,7 +740,7 @@ public sealed partial class MainWindow : Window
         {
             MinHeight = 56, Padding = new Thickness(6, 8, 6, 8), ColumnSpacing = 12,
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            BorderBrush = new SolidColorBrush(ColorHelper.FromArgb(255, 57, 69, 61)), BorderThickness = new Thickness(0, 0, 0, 1)
+            BorderBrush = JamThemeBrushes.Border, BorderThickness = new Thickness(0, 0, 0, 1)
         };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(showRatings ? 2 : 1, GridUnitType.Star) });
@@ -1010,7 +1009,7 @@ public sealed partial class MainWindow : Window
         C<Border>("CollectionActions").Child = null;
     }
 
-    private static TextBlock Text(string text, double size, bool muted = false) => new() { Text = text, FontSize = size, Foreground = muted ? Muted : new SolidColorBrush(ColorHelper.FromArgb(255, 237, 240, 233)), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, FontFamily = new FontFamily("Segoe UI") };
+    private static TextBlock Text(string text, double size, bool muted = false) => new() { Text = text, FontSize = size, Foreground = muted ? Muted : JamThemeBrushes.Text, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, FontFamily = new FontFamily("Segoe UI") };
     private static string Clock(double seconds) => TimeSpan.FromSeconds(Math.Max(0, double.IsFinite(seconds) ? seconds : 0)).ToString(@"m\:ss");
     private void ShowError(string message)
     {
@@ -1237,7 +1236,7 @@ public sealed partial class MainWindow : Window
         tail.Children.Add(duration);
         tail.Children.Add(CreateCompactRating(song, connectionLease, HorizontalAlignment.Right));
         Grid.SetColumn(tail, 1); row.Children.Add(tail);
-        if (entry.Current) row.Background = new SolidColorBrush(ColorHelper.FromArgb(255, 53, 66, 57));
+        if (entry.Current) row.Background = JamThemeBrushes.Raised;
         AutomationProperties.SetName(row, (entry.Current ? "Current song: " : "") + song.Title + ", " + song.Artist);
         ToolTipService.SetToolTip(row, song.Title + "\n" + song.Artist);
         AddSongPlaylistAction(row, song, connectionLease, valid: () => ReferenceEquals(entry.Queue, queue) &&
@@ -1494,7 +1493,7 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetLiveSetting(status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         var refresh = new Button { Content = "Refresh", Foreground = Sage, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), MinHeight = 48 };
         var settings = new Button { Content = "Device settings", Foreground = Sage, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), MinHeight = 48 };
-        var dialog = new ContentDialog { XamlRoot = root.XamlRoot, RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(ColorHelper.FromArgb(255, 36, 47, 40)), CornerRadius = new CornerRadius(24) };
+        var dialog = new ContentDialog { XamlRoot = root.XamlRoot, CornerRadius = new CornerRadius(24) };
         AutomationProperties.SetName(dialog, "Media output");
         dialog.Closing += (_, _) => active = false;
         void SetBusy(bool value)
@@ -1596,7 +1595,7 @@ public sealed partial class MainWindow : Window
                 catch { if (active && !closed) status.Text = "Windows sound settings are unavailable."; }
             };
             dialog.Opened += async (_, _) => await RefreshAsync();
-            await dialog.ShowAsync();
+            await ShowJamDialogAsync(dialog);
         }
         catch { if (!closed) ShowError("Audio output selection is unavailable. Windows system output remains in control; no switch was reported."); }
         finally

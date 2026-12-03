@@ -153,6 +153,10 @@ class FrameworkElement{public object? Tag;}
 class StackPanel{public List<object> Children=new();public Orientation Orientation;public double Spacing;public HorizontalAlignment HorizontalAlignment;public VerticalAlignment VerticalAlignment;}
 class Grid{public List<object> Children=new();}
 class Polygon{public PointCollection? Points;public object? Fill;public Thickness Margin;}
+static class JamThemeBrushes{
+public static object OnAccent { get; } = new();
+public static void StyleFilledButton(Button button,bool usesFixedFill=false){}
+}
 class PointCollection:List<Windows.Foundation.Point>{}
 class SolidColorBrush{public SolidColorBrush(object color){}}
 static class ColorHelper{public static object FromArgb(byte a,byte r,byte g,byte b)=>new();}

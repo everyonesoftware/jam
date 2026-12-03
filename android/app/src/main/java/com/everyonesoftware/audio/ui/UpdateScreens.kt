@@ -26,7 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
@@ -224,10 +224,9 @@ private fun CommitLink(label: String, url: String, description: String, onOpenRe
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val colors = MaterialTheme.colorScheme
-    val dark = colors.surface.luminance() < 0.5f
-    val fill = if (dark) Color(0xFF2A312C) else colors.surfaceContainerHigh
-    val edge = if (dark) Color(0xFF545E56) else colors.outlineVariant
-    val ink = if (dark) Color(0xFFBBD8C1) else colors.primary
+    val fill = colors.surfaceContainerHigh
+    val edge = colors.outlineVariant
+    val ink = colors.primary
     val shape = RoundedCornerShape(4.dp)
     // The compact visual box has a full native 48dp focus/keyboard/touch target.
     Box(modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)

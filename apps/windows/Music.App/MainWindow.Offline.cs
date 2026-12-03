@@ -68,7 +68,7 @@ public sealed partial class MainWindow
         var removeAccount = new Button { Content = "Remove account and all saved songs" };
         foreach (var control in new FrameworkElement[] { offline, played, limit, custom, next, mobile, storageUsage, clear, recent, removeAccount }) section.Children.Add(control);
         section.Children.Add(new TextBlock { Text = "Saved songs play offline and stay on this device until removed. Cached songs play offline too, but can be cleared automatically. Streamed songs need a connection. Saved songs are not included in the cache limit. Active and previous songs are protected; usage can temporarily exceed the limit. Incomplete transfers retry from the beginning. Current-song saving uses your playback connection; the network restriction applies to prefetch only.", TextWrapping = TextWrapping.Wrap, Foreground = Muted });
-        C<StackPanel>("SettingsPanel").Children.Insert(2, section);
+        C<ContentControl>("StorageSettingsHost").Content = section;
         offline.Toggled += async (_, _) => await SetOfflineAsync(offline.IsOn);
         played.Toggled += (_, _) => { offlineSettings = offlineSettings with { SavePlayed = played.IsOn }; SaveOfflineSettings(); ScheduleCache(); };
         mobile.Toggled += (_, _) => { offlineSettings = offlineSettings with { MobilePrefetch = mobile.IsOn }; SaveOfflineSettings(); ScheduleCache(); };
@@ -283,7 +283,7 @@ public sealed partial class MainWindow
         {
             actions.VerticalAlignment = VerticalAlignment.Top;
             actions.Margin = new Thickness(0, 4, 4, 0);
-            actions.Background = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(235, 36, 44, 40));
+            actions.Background = JamThemeBrushes.Surface;
         }
         else Grid.SetColumn(actions, grid.ColumnDefinitions.Count - 1);
         actions.HorizontalAlignment = HorizontalAlignment.Right;
@@ -363,7 +363,7 @@ public sealed partial class MainWindow
         if (connection is null || profiles is null || accountChangePending) return;
         var profile = connection;
         var dialog = new ContentDialog { Title = "Remove account?", Content = "This deletes all automatic cache, saved songs and the saved queue for this account.", PrimaryButtonText = "Remove", CloseButtonText = "Cancel", XamlRoot = root.XamlRoot, DefaultButton = ContentDialogButton.Close };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await ShowJamDialogAsync(dialog) != ContentDialogResult.Primary) return;
         if (closed || connection != profile || accountChangePending) return;
         accountChangePending = true;
         connectGate.Cancel(); browseGate.Cancel(); testGate.Cancel(); artworkGate.Cancel(); playingArtGate.Cancel(); connectionGate.Cancel();
@@ -404,10 +404,10 @@ public sealed partial class MainWindow
     {
         badge.Width = badge.Height = size;
         badge.CornerRadius = new CornerRadius(size / 2);
-        badge.Background = Sage;
+        badge.Background = JamThemeBrushes.Fill;
         badge.VerticalAlignment = VerticalAlignment.Center;
         badge.Child = new FontIcon { Glyph = "\uE8FB", FontSize = size * .68,
-            Foreground = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 36, 52, 31)) };
+            Foreground = JamThemeBrushes.OnAccent };
         AutomationProperties.SetAccessibilityView(badge.Child, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         AutomationProperties.SetName(badge, "Saved to Device");
         ToolTipService.SetToolTip(badge, "Saved to Device");
