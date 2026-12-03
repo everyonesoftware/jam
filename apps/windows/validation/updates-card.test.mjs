@@ -10,7 +10,7 @@ const main = read('MainWindow.cs');
 const controller = read('../Music.Core/WindowsUpdateController.cs');
 
 test('Music mounts the published shared Updates panel without a parallel local status card', () => {
-  assert.match(read('Music.App.csproj'), /<PackageReference Include="EveryoneSoftware\.WindowsCommon" Version="\[0\.1\.10\]"\s*\/>/);
+  assert.match(read('Music.App.csproj'), /<PackageReference Include="EveryoneSoftware\.WindowsCommon" Version="\[0\.1\.13\]"\s*\/>/);
   const shell = read('Shell.xaml');
   assert.match(shell, /<ContentControl x:Name="UpdatesPanelHost" HorizontalContentAlignment="Stretch" IsTabStop="False"\s*\/>/);
   assert.doesNotMatch(shell, /x:Name="(?:VersionText|CheckUpdatesButton|UpdateTitle|UpdateStatus|UpdateOfferedVersion|UpdateProgress|UpdateActions|DownloadUpdateButton|RestartUpdateButton)"/);
@@ -66,4 +66,11 @@ test('every Music update phase maps to its distinct shared phase', () => {
 test('the update card uses shared theme brushes without probing native parents', () => {
   assert.doesNotMatch(panel, /cardBackground:|cardBorder:|SettingsCardBackground|SettingsCardBorder/);
   assert.doesNotMatch(panel, /\.Parent\b/);
+});
+
+test('the existing Settings navigation button hosts the shared update indicator', () => {
+  const xaml = read('Shell.xaml');
+  assert.match(xaml, /<Button[^>]*x:Name="SettingsNav"[^>]*>[^]*?<Grid x:Name="SettingsIconHost">\s*<FontIcon[^>]*\/>\s*<\/Grid>[^]*?<\/Button>/);
+  assert.match(panel, /panel\.AttachSettingsIndicator\(\(Button\)root\.FindName\("SettingsNav"\), \(Grid\)root\.FindName\("SettingsIconHost"\)\)/);
+  assert.match(main, /\("SettingsNav", "settings"\)[^]*?C<Button>\(entry\.Item1\)\.Click \+=.*NavigateAsync\(target\)/);
 });

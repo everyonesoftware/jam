@@ -27,6 +27,7 @@ internal sealed partial class WindowsUpdatesPanel : IDisposable
         var backend = new WindowsUpdateBackend();
         controller = new WindowsUpdateController(backend, preserveSession);
         panel = new SharedUpdatesPanel("Music", installedVersion);
+        panel.AttachSettingsIndicator((Button)root.FindName("SettingsNav"), (Grid)root.FindName("SettingsIconHost"));
         changelog = (Expander)root.FindName("UpdateChangelog");
         notesStatus = (TextBlock)root.FindName("ChangelogStatus");
         notesContent = (StackPanel)root.FindName("ChangelogContent");

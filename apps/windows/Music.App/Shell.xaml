@@ -152,7 +152,7 @@
         <Button x:Name="ArtistsNav" Style="{StaticResource NavigationButtonStyle}"><StackPanel Orientation="Horizontal" Spacing="14"><FontIcon Glyph="&#xE77B;"/><TextBlock Text="Artists"/></StackPanel></Button>
         <Button x:Name="SongsNav" Style="{StaticResource NavigationButtonStyle}"><StackPanel Orientation="Horizontal" Spacing="14"><FontIcon Glyph="&#xE8D6;"/><TextBlock Text="Songs"/></StackPanel></Button>
       </StackPanel>
-      <Button Grid.Row="1" x:Name="SettingsNav" Style="{StaticResource NavigationButtonStyle}"><StackPanel Orientation="Horizontal" Spacing="14"><FontIcon Glyph="&#xE713;"/><TextBlock Text="Settings"/></StackPanel></Button>
+      <Button Grid.Row="1" x:Name="SettingsNav" Style="{StaticResource NavigationButtonStyle}"><StackPanel Orientation="Horizontal" Spacing="14"><Grid x:Name="SettingsIconHost"><FontIcon Glyph="&#xE713;"/></Grid><TextBlock Text="Settings"/></StackPanel></Button>
     </Grid>
     <Grid Grid.Column="1" Padding="28,22,28,16">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
