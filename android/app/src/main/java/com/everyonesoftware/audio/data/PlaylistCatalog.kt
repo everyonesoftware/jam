@@ -288,7 +288,7 @@ class PlaylistCatalog(
                             catch (_: Exception) {
                                 lock.withLock {
                                     if (active == credentials && ticket == revision) current.value = current.value.copy(
-                                        error = "Some playlist counts could not be refreshed. Showing last known counts.")
+                                        error = "Some playlist counts could not be refreshed.")
                                 }
                             }
                         }

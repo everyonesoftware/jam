@@ -174,8 +174,7 @@ class PlaylistCatalogTest {
         catalog.refresh().join()
         assertEquals(listOf(8, 0), catalog.state.value.playlists.map { it.songCount })
         assertEquals(setOf("smart"), catalog.state.value.staleIds)
-        assertNotNull(catalog.state.value.error)
-        assertFalse(catalog.state.value.error!!.contains("private"))
+        assertEquals("Some playlist counts could not be refreshed.", catalog.state.value.error)
         assertEquals(catalog.state.value.playlists, fixture.cache["a"])
     }
 

@@ -509,9 +509,9 @@ private fun Collection(state: AudioUiState, actions: AudioUiActions, kind: Colle
     val refreshing = if (playlists) state.playlistsRefreshing else state.albumsRefreshing
     val error = if (playlists) state.playlistError else state.albumsError
     val total = if (playlists) state.playlists.size else state.albums.size
-    val entries = remember(state.playlists, state.albums, state.stalePlaylistIds, query, kind) {
+    val entries = remember(state.playlists, state.albums, query, kind) {
         if (playlists) state.visiblePlaylists.map {
-            CollectionEntry(it.id, it.name, "${it.songCount} songs" + if (it.id in state.stalePlaylistIds) " · last known" else "", it.coverArtId)
+            CollectionEntry(it.id, it.name, "${it.songCount} songs", it.coverArtId)
         } else state.visibleAlbums.map {
             CollectionEntry(it.id, it.name, it.artist + if (it.year > 0) " · ${it.year}" else "", it.coverArtId)
         }
@@ -602,7 +602,7 @@ private fun PlaylistTile(playlist: Playlist, state: AudioUiState, artworkUrl: (S
         onClick = onOpen).testTag("playlist-card-${playlist.id}")) {
         Artwork(playlist.coverArtId, artworkUrl, Modifier.size(132.dp))
         SavedTitle(playlist.name, state.storage.isSaved("playlist", playlist.id), MaterialTheme.typography.titleSmall, Modifier.padding(top = 6.dp), maxLines = 1)
-        Hint("${playlist.songCount} songs" + if (playlist.id in state.stalePlaylistIds) " · last known" else "")
+        Hint("${playlist.songCount} songs")
     }
 }
 

@@ -259,6 +259,24 @@ class AudioScreensTest {
         compose.onNodeWithTag("view-all-playlists").assertIsDisplayed()
     }
 
+    @Test fun playlistCountsHaveNoTemporaryLabelDuringRefresh() {
+        val shown = playerState().copy(screen = Screen.PLAYLISTS,
+            playlists = listOf(Playlist("p", "Playlist", 397)))
+        val state = mutableStateOf(shown)
+        compose.setContent { AudioTheme { AudioApp(state.value, actions, artworkUrl = { null }) } }
+        val surfaces = listOf(shown, shown.copy(screen = Screen.ALL_PLAYLISTS, playlistCollectionLayout = CollectionLayout.GRID),
+            shown.copy(screen = Screen.ALL_PLAYLISTS, playlistCollectionLayout = CollectionLayout.LIST))
+        for (surface in surfaces) {
+            compose.runOnIdle { state.value = surface }
+            compose.onNodeWithText("397 songs").assertIsDisplayed()
+            compose.runOnIdle { state.value = surface.copy(playlistsRefreshing = true, stalePlaylistIds = setOf("p")) }
+            compose.onNodeWithText("last known", substring = true).assertDoesNotExist()
+            compose.onNodeWithText("397 songs").assertIsDisplayed()
+            compose.runOnIdle { state.value = surface.copy(playlists = listOf(Playlist("p", "Playlist", 398))) }
+            compose.onNodeWithText("398 songs").assertIsDisplayed()
+        }
+    }
+
     @Test fun albumCollectionSearchesArtistsAndShowsLoadingEmptyErrorAndRetry() {
         val state = mutableStateOf(playerState().copy(screen = Screen.ALL_ALBUMS,
             albums = listOf(Album("a", "Journey", "Austin Wintory"), Album("b", "Celeste", "Lena Raine")),
