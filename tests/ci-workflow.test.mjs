@@ -81,6 +81,23 @@ test('final release enriches Android before draft publication and Windows only a
   assert.ok(workflowJobs(read('ci.yml')).validate.includes('tests/release-changelog.test.mjs'));
 });
 
+test('native setup, artifact transfer, and release notes all use a single pinned shared revision', () => {
+  const jobs = workflowJobs(read('ci.yml'));
+  const uses = (job, action) => {
+    const matches = [...jobs[job].matchAll(new RegExp(`uses: everyonesoftware/workflows-common/actions/${action}@([a-f0-9]{40})`, 'g'))];
+    assert.ok(matches.length, `${job} must use pinned ${action}`);
+    return matches.map(match => match[1]);
+  };
+  const pins = [
+    ...uses('android', 'setup-native-android-v1'), ...uses('windows', 'setup-native-dotnet-v1'),
+    ...uses('validate', 'setup-native-dotnet-v1'), ...uses('android', 'retain-native-artifact-v1'),
+    ...uses('windows', 'retain-native-artifact-v1'), ...uses('release', 'restore-native-artifact-v1'),
+    ...uses('validate', 'release-notes-v1'), ...uses('release', 'release-notes-v1'),
+  ];
+  assert.equal(new Set(pins).size, 1);
+  assert.match(jobs.release, /RELEASE_NOTES_MODULE: \$\{\{ steps.release_notes.outputs.module-path \}\}/);
+});
+
 test('the actual Latest step requires a successful native publication and no failed native job', () => {
   const jobs = workflowJobs(read('ci.yml'));
   const step = jobs.release.split('- name: Publish release index and promote Latest')[1]?.split('\n      - name:')[0] ?? '';

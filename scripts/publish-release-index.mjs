@@ -2,7 +2,7 @@
 // Publish the immutable updater index, then promote this exact release to Latest.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { publishedBaseline } from './selective-builds.mjs';
@@ -10,6 +10,7 @@ import { checkoutSource, commands, parseOptions, shaPattern, tagCount, verifySta
 import { legacyWindowsInstaller, windowsDownloadName } from './windows-installer-names.mjs';
 
 const platforms = ['android', 'windows'];
+const labels = { android: 'Android', windows: 'Windows x64' };
 const name = 'latest-versions.json';
 const indexLimit = 16 * 1024;
 const manifestLimit = 1024 * 1024;
@@ -83,18 +84,28 @@ async function verifyPublicIndex(url, tagged, bytes, label, fetch, pause) {
   }
 }
 
-function downloadNotes(original, repository, index, installer) {
+function managedNotes(original, rendered) {
   if (original !== null && typeof original !== 'string') throw new Error('Invalid release notes.');
   const body = original ?? '';
-  const link = (tag, asset, label) => `[${label}](https://github.com/${repository}/releases/download/${tag}/${asset})`;
-  const apk = `Music-${index.android.slice(1)}.apk`;
-  const block = [start, '## Current downloads',
-    `- Android ${index.android.slice(1)}: ${link(index.android, apk, 'Signed APK')} · ${link(index.android, `${apk}.sha256`, 'SHA-256')}`,
-    `- Windows ${index.windows.slice(1)}: ${link(index.windows, installer, 'Installer')} · ${link(index.windows, `${installer}.sha256`, 'SHA-256')} (unsigned; Windows may warn)`, end].join('\n');
+  const block = [start, rendered.trimEnd(), end].join('\n');
   const a = body.indexOf(start), b = body.indexOf(end);
   if (a === -1 && b === -1) return `${body}${body ? '\n\n' : ''}${block}`;
   if (a === -1 || b < a || a !== body.lastIndexOf(start) || b !== body.lastIndexOf(end)) throw new Error('Invalid release download notes markers.');
   return body.slice(0, a) + block + body.slice(b + end.length);
+}
+
+function notesSection(platform, { version, sha, changelog }) {
+  const section = { label: labels[platform], version, sourceSha: sha, previousSha: undefined, commits: [] };
+  // A previously published manifest without embedded notes is immutable.
+  if (changelog === undefined) return section;
+  const entries = changelog?.releases;
+  const last = Array.isArray(entries) ? entries.at(-1) : null;
+  if (changelog?.schema !== 1 || changelog.platform !== platform || changelog.head?.version !== version ||
+      changelog.head?.sha !== sha || last?.version !== version || last.sha !== sha || !Array.isArray(last.commits)) {
+    throw new Error(`Invalid ${platform} changelog for release notes.`);
+  }
+  return { ...section, previousSha: entries.at(-2)?.sha,
+    commits: last.commits.filter(commit => ['fix', 'improvement'].includes(commit.kind)).map(({ sha, subject }) => ({ sha, subject })) };
 }
 
 function discover(platform, releases, io, cachedAssets) {
@@ -144,10 +155,10 @@ function discover(platform, releases, io, cachedAssets) {
   }
   if (setup !== canonical) io.verifyDigest(get(setup), setupDigest);
   for (const { name, sha256 } of artifacts) io.verifyDigest(get(name), sha256);
-  return { tag, sha, setup };
+  return { tag, sha, setup, version: manifest.version, changelog: manifest.changelog };
 }
 
-export async function main(argv = process.argv.slice(2), { root = fileURLToPath(new URL('..', import.meta.url)), run, fetch = globalThis.fetch, pause = delay, output = console.log } = {}) {
+export async function main(argv = process.argv.slice(2), { root = fileURLToPath(new URL('..', import.meta.url)), run, fetch = globalThis.fetch, pause = delay, output = console.log, render } = {}) {
   const args = parseOptions(argv, ['repository', 'source', ...platforms.flatMap(p => [`${p}-required`, `${p}-published`])]);
   const io = commands(args.repository, run);
   if (!shaPattern.test(args.source) || platforms.some(p => ['required', 'published'].some(key => !['true', 'false'].includes(args[`${p}-${key}`])))) throw new Error('Exact source and explicit platform publication states are required.');
@@ -186,13 +197,15 @@ export async function main(argv = process.argv.slice(2), { root = fileURLToPath(
   };
 
   const index = { schema: 1 };
-  let installer;
+  const sections = [], downloads = [];
   for (const p of platforms) {
     const publication = discover(p, releases, io, cachedAssets);
     if (args[`${p}-published`] === 'true' && (publication.tag !== source.tag || publication.sha !== source.sha)) throw new Error(`Expected verified ${p === 'android' ? 'Android' : 'Windows'} publication on ${source.tag}.`);
     if (publication.sha !== source.sha) io.invoke('git', ['-C', root, 'merge-base', '--is-ancestor', publication.sha, source.sha]);
     index[p] = publication.tag;
-    if (p === 'windows') installer = publication.setup;
+    if (publication.tag === source.tag && publication.sha === source.sha) sections.push(notesSection(p, publication));
+    downloads.push({ label: labels[p], version: publication.version, tag: publication.tag, download: publication.setup,
+      checksum: `${publication.setup}.sha256`, ...(p === 'windows' ? { note: 'unsigned' } : {}) });
   }
   const bytes = Buffer.from(JSON.stringify(index) + '\n');
   if (bytes.length > indexLimit) throw new Error('Release index exceeds 16 KiB.');
@@ -206,7 +219,12 @@ export async function main(argv = process.argv.slice(2), { root = fileURLToPath(
     } catch (error) { throw new Error(`Release index conflict: ${error.message}`); }
     return true;
   };
-  const body = downloadNotes(candidate.body, args.repository, index, installer);
+  if (!render) {
+    const modulePath = process.env.RELEASE_NOTES_MODULE;
+    if (!modulePath || !isAbsolute(modulePath)) throw new Error('Pinned shared release notes renderer is required.');
+    render = (await import(pathToFileURL(modulePath).href)).renderDescription;
+  }
+  const body = managedNotes(candidate.body, render({ repository: args.repository, sections, downloads }));
   if (!readIndex()) {
     const directory = mkdtempSync(join(tmpdir(), 'music-release-index-'));
     try {

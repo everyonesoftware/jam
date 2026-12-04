@@ -27,6 +27,8 @@ For Android, discovery selects the highest numeric published stable `v0.1.N` rel
 
 Each component compares its own last published source tree against HEAD. If an Android build fails, a later docs-only push still sees the unpublished Android changes and retries Android rather than losing those changes. The detector never writes a release marker; only the publishers' existing verified outputs establish native baselines. A source already included in a newer publication is skipped on stale reruns, and divergent or shallow histories are rejected.
 
+The main workflow pins shared toolchain setup, release artifact retention and digest-checked restoration, and the description renderer to one `everyonesoftware/workflows-common` revision. Jam retains its commit-count versioning, signing and package checks, installer smoke test, its updater index contract, and serialized publication/recovery. The stock shared `release-v1` publisher uses a different version source and release index; it is not a drop-in replacement for installed Jam clients.
+
 The web studies compare against the last successful main `ci.yml` push run, falling back to legacy `web-build.yml` push/manual history during migration, not pull-request checks or failed runs. Unified manual runs are deliberately excluded because targeted native/manual maintenance runs can succeed without browser validation. Successful main pushes either validate web or prove it unchanged against that prior baseline. Their first workflow deployment runs a bootstrap validation because no prior successful check exists. There is no invented web release/version.
 
 ## Releases and existing updaters

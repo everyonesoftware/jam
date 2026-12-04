@@ -31,9 +31,10 @@ test('real installer smoke test gates the exact artifacts used for publication',
   assert.match(workflow, /name: Retain Windows smoke diagnostics\s+if: always\(\)/);
   assert.match(workflow, /path: dist\/windows-smoke\//);
   assert.match(workflow, /name: music-windows-installer-\$\{\{ github.sha \}\}/);
-  assert.match(release, /name: music-windows-installer-\$\{\{ github.sha \}\}/);
-  assert.match(release, /path: dist\/windows-release/);
-  assert.match(release, /digest-mismatch: error/);
+  const restore = release.split('id: windows_download')[1]?.split('\n      - ')[0] ?? '';
+  assert.match(restore, /uses: everyonesoftware\/workflows-common\/actions\/restore-native-artifact-v1@[a-f0-9]{40}/);
+  assert.match(restore, /name: music-windows-installer-\$\{\{ github.sha \}\}/);
+  assert.match(restore, /path: dist\/windows-release/);
   assert.ok(workflow.includes('node --test tests/windows-installer-smoke.test.mjs tests/windows-release-workflow.test.mjs tests/windows-shared-release.test.mjs'));
 });
 

@@ -1,6 +1,6 @@
 # Latest Music downloads and updates
 
-The README has a permanent Downloads link to GitHub's Latest release. The release workflow does not edit or commit the README. Existing release descriptions and assets are not rewritten as part of the updater migration.
+The README has a permanent Downloads link to GitHub's Latest release. The release workflow does not edit or commit the README or backfill historical descriptions. When promoting a new release, it uses the same description renderer as Tuber from `everyonesoftware/workflows-common`: **What's New** for the platforms published in that release and a **Current Downloads** table for both platforms. Notes come from the current entries in Jam's verified embedded changelogs. The table uses the same verified source publications as the updater index, and any description text outside the managed block is preserved.
 
 ## Release index
 

@@ -45,11 +45,15 @@ const setup = ({ latest: latestVersion = 2, corrupt = false, index, rejectPromot
   };
   const android = changed === 'windows' ? 2 : 3;
   const windows = changed === 'android' ? 2 : 3;
+  const changelog = (platform, n) => n === 3 ? { changelog: { schema: 1, platform, head: { version: '0.1.3', sha: sha(3) }, releases: [
+    { version: '0.1.1', sha: sha(1), commits: [] },
+    { version: '0.1.3', sha: sha(3), commits: [{ sha: sha(3), subject: `fix(${platform}): fix playback`, kind: 'fix', text: 'fix playback' }] },
+  ] } } : {};
   const version = `0.1.${android}`;
   const apk = `Music-${version}.apk`;
   add(android, apk, 'x', digest);
   add(android, `${apk}.sha256`, `${digest}  ${apk}\n`);
-  add(android, 'release.json', JSON.stringify({ version, tag: `v${version}`, count: android, sha: sha(android), apk, bytes: 1, sha256: digest }));
+  add(android, 'release.json', JSON.stringify({ version, tag: `v${version}`, count: android, sha: sha(android), apk, bytes: 1, sha256: digest, ...changelog('android', android) }));
   const win = ['MusicWindows-win-x64-Setup.exe', `MusicWindows-0.1.${windows}-win-x64-full.nupkg`, 'releases.win-x64.json', 'assets.win-x64.json', 'RELEASES-win-x64'];
   for (const name of win) if (!missingWindows || name !== win[1]) add(windows, name, 'x', badDigest && name === win[1] ? 'a'.repeat(64) : digest);
   const filename = `MusicWindows-0.1.${windows}-win-x64-Setup.exe`;
@@ -59,7 +63,7 @@ const setup = ({ latest: latestVersion = 2, corrupt = false, index, rejectPromot
     if (windowsDownload !== 'partial') add(windows, `${filename}.sha256`, `${digest}  ${windowsDownload === 'bad-checksum' ? win[0] : filename}\n`);
   }
   add(windows, 'SHA256SUMS', win.map(name => `${digest}  ${name}\r\n`).join(''));
-  add(windows, 'windows-release.json', JSON.stringify({ version: `0.1.${windows}`, tag: `windows-v0.1.${windows}`, count: windows, sha: sha(windows), platform: 'windows-x64', signing: 'unsigned-preview', artifacts: win.map(name => ({ name, bytes: 1, sha256: digest })) }));
+  add(windows, 'windows-release.json', JSON.stringify({ version: `0.1.${windows}`, tag: `windows-v0.1.${windows}`, count: windows, sha: sha(windows), platform: 'windows-x64', signing: 'unsigned-preview', artifacts: win.map(name => ({ name, bytes: 1, sha256: digest })), ...changelog('windows', windows) }));
   if (index) add(3, indexName, index);
   const ok = body => ({ status: 0, stdout: Buffer.isBuffer(body) ? body : JSON.stringify(body) });
   const run = (command, args) => {
@@ -101,8 +105,13 @@ const setup = ({ latest: latestVersion = 2, corrupt = false, index, rejectPromot
     assert.fail(args.join(' '));
   };
   const required = changed === 'both' ? ['android', 'windows'] : [changed];
-  const exec = (platforms = required) => publish(['--repository', repo, '--source', sha(3), '--android-required', String(required.includes('android')), '--windows-required', String(required.includes('windows')), '--android-published', String(platforms.includes('android')), '--windows-published', String(platforms.includes('windows'))], { root: '.', run, fetch, pause: async () => {}, output: () => {} });
-  return { exec, writes, requests, events, latest: () => latest };
+  const renders = [];
+  const render = args => {
+    renders.push(args);
+    return args.downloads.map(({ tag, download, checksum, note }) => `[Download](${base}/download/${tag}/${download}) [SHA-256](${base}/download/${tag}/${checksum}) ${note ?? ''}`).join('\n') + '\n';
+  };
+  const exec = (platforms = required, { shared = false } = {}) => publish(['--repository', repo, '--source', sha(3), '--android-required', String(required.includes('android')), '--windows-required', String(required.includes('windows')), '--android-published', String(platforms.includes('android')), '--windows-published', String(platforms.includes('windows'))], { root: '.', run, fetch, render: shared ? undefined : render, pause: async () => {}, output: () => {} });
+  return { exec, writes, requests, events, renders, latest: () => latest };
 };
 
 test('verifies anonymous tagged bytes before promotion and the client Latest route after', async () => {
@@ -167,6 +176,10 @@ test('verified split publications produce one immutable index and compact versio
   assert.match(fixture.latest().body, /v0\.1\.3\/MusicWindows-0\.1\.3-win-x64-Setup\.exe[)]/);
   assert.match(fixture.latest().body, /v0\.1\.3\/MusicWindows-0\.1\.3-win-x64-Setup\.exe\.sha256[)]/);
   assert.match(fixture.latest().body, /unsigned/i);
+  assert.deepEqual(fixture.renders[0]?.sections, [{ label: 'Windows x64', version: '0.1.3', sourceSha: sha(3), previousSha: sha(1), commits: [{ sha: sha(3), subject: 'fix(windows): fix playback' }] }]);
+  assert.deepEqual(fixture.renders[0].downloads.map(({ label, tag, version }) => ({ label, tag, version })), [
+    { label: 'Android', tag: 'v0.1.2', version: '0.1.2' }, { label: 'Windows x64', tag: 'v0.1.3', version: '0.1.3' },
+  ]);
   await fixture.exec();
   assert.deepEqual(fixture.writes, ['upload', 'promote']);
 });
@@ -177,6 +190,18 @@ test('Android-only promotion keeps the original Windows download URLs for a hist
   assert.equal(index.windows, 'v0.1.2');
   assert.match(fixture.latest().body, /v0\.1\.2\/MusicWindows-win-x64-Setup\.exe[)]/);
   assert.match(fixture.latest().body, /v0\.1\.2\/MusicWindows-win-x64-Setup\.exe\.sha256[)]/);
+});
+
+test('promotion writes the exact shared Markdown with changed-platform notes and unchanged downloads', { skip: !process.env.RELEASE_NOTES_MODULE }, async () => {
+  const fixture = setup({ changed: 'android', windowsDownload: 'legacy' });
+  await fixture.exec(undefined, { shared: true });
+  const { body } = fixture.latest();
+  assert.match(body, /^Original notes\n\n<!-- music-release-downloads:start -->\n## What's New\n\n### Android 0\.1\.3\n\n#### Fixes\n- fix playback\n\n#### Commits/);
+  assert.doesNotMatch(body, /### Windows/);
+  assert.match(body, /## Current Downloads\n\n\| Platform \| Version \| Download \|/);
+  assert.match(body, /\| Windows x64 \| 0\.1\.2 \| .*\/v0\.1\.2\/MusicWindows-win-x64-Setup\.exe\.sha256\) \(unsigned\) \|/);
+  await fixture.exec(undefined, { shared: true });
+  assert.deepEqual(fixture.writes, ['upload', 'promote']);
 });
 
 test('failed eligibility, partial Windows inventory and conflicting/readback index leave Latest unchanged', async () => {
