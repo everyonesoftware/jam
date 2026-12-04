@@ -71,9 +71,6 @@ public sealed partial class MainWindow : Window
         Content = root;
         InitializeRatings();
         Title = "Jam";
-        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Music.ico"));
-        C<Image>("AppIcon").Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(
-            new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Music.png")));
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(C<Border>("TitleBar"));
         InitializeJamTheme();

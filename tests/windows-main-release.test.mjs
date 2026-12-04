@@ -5,10 +5,10 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync, mkdirSync
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
-import { join, basename } from 'node:path';
+import { join, basename, relative, isAbsolute, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 const script = new URL('../scripts/publish-windows-main-release.mjs', import.meta.url);
-const sha = 'a'.repeat(40), root = '/fixture/source';
+const sha = 'a'.repeat(40);
 const installer = 'MusicWindows-win-x64-Setup.exe';
 const publicInstaller = 'MusicWindows-0.1.43-win-x64-Setup.exe';
 const hash = b => createHash('sha256').update(b).digest('hex');
@@ -16,6 +16,7 @@ const ok = v => ({ status: 0, stdout: typeof v === 'string' ? v : JSON.stringify
 function fixture(t, changes = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'windows-main-unit-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const root = join(directory, 'fixture source');
   const names = [`MusicWindows-0.1.43-win-x64-full.nupkg`, installer, 'releases.win-x64.json', 'assets.win-x64.json', 'RELEASES-win-x64'];
   for (const name of names) writeFileSync(join(directory, name), `UNIT ONLY ${name}`);
   const manifest = { count: 43, version: '0.1.43', tag: 'windows-v0.1.43', sha, platform: 'windows-x64', package_id: 'MusicWindows', runtime: 'win-x64', channel: 'win-x64', signing: 'unsigned-preview', artifacts: names.map(name => { const b = readFileSync(join(directory, name)); return { name, bytes: b.length, sha256: hash(b) }; }) };
@@ -32,6 +33,7 @@ function fixture(t, changes = {}) {
     assert.equal(opts.shell, false);
     assert.ok(opts.timeout > 0 && opts.timeout <= 120000);
     if (cmd === 'git') {
+      assert.deepEqual(args.slice(0, 2), ['-C', root]);
       const query = args.slice(2).join(' ');
       return ok(({ 'rev-parse --is-shallow-repository': 'false', 'rev-list --count HEAD': '43', [`rev-list --count ${sha}`]: '43', 'rev-parse HEAD': sha, 'status --porcelain --untracked-files=all': changes.dirty ? ' M source' : '' })[query] ?? assert.fail(query));
     }
@@ -55,7 +57,8 @@ function fixture(t, changes = {}) {
       assert.deepEqual(args.slice(0, 3), ['release', 'upload', 'v0.1.43']);
       assert.ok(!args.includes('--clobber'));
       for (const path of args.slice(3, args.indexOf('--repo'))) {
-        assert.ok(!path.startsWith(directory + '/'));
+        const fromOriginal = relative(directory, path);
+        assert.ok(isAbsolute(fromOriginal) || fromOriginal.startsWith(`..${sep}`), 'upload must use the staged snapshot');
         paths.push(path);
         const bytes = readFileSync(path), id = assets.length + 1;
         assets.push({ id, name: basename(path), size: bytes.length, state: 'uploaded' });
@@ -90,11 +93,23 @@ for (const variant of ['missing-package', 'modified-package', 'extra-file', 'sym
     if (variant === 'missing-package') rmSync(packagePath);
     if (variant === 'modified-package') writeFileSync(packagePath, 'changed');
     if (variant === 'extra-file') writeFileSync(join(f.directory, 'extra'), 'changed');
-    if (variant === 'symlink-package') { rmSync(packagePath); symlinkSync(join(f.directory, installer), packagePath); }
+    if (variant === 'symlink-package') {
+      rmSync(packagePath);
+      try {
+        symlinkSync(join(f.directory, installer), packagePath, 'file');
+      } catch (error) {
+        if (process.platform !== 'win32' || !['EPERM', 'EACCES'].includes(error.code)) throw error;
+        const target = mkdtempSync(join(tmpdir(), 'music-package-link-'));
+        t.after(() => rmSync(target, { recursive: true, force: true }));
+        // Junctions exercise reparse-point rejection without symlink privileges.
+        symlinkSync(target, packagePath, 'junction');
+      }
+    }
     if (variant === 'duplicate-inventory') f.manifest.artifacts[0] = f.manifest.artifacts[1];
     if (variant === 'traversal-inventory') f.manifest.artifacts[0].name = '../bad';
     if (variant.includes('inventory')) writeFileSync(join(f.directory, 'windows-release.json'), JSON.stringify(f.manifest));
-    await assert.rejects(f.invoke());
+    if (variant === 'symlink-package') await assert.rejects(f.invoke(), /Expected regular nonsymlink file/);
+    else await assert.rejects(f.invoke());
     assert.ok(f.calls.every(c => c.cmd !== 'gh'));
   });
 }

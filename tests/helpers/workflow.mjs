@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 export function readWorkflow(name = 'ci.yml') {
-  return readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), 'utf8');
+  return readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 }
 
 // Match only direct jobs children, never nested step IDs or reusable inputs.

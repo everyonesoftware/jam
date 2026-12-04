@@ -26,9 +26,11 @@ test('window saves a copy without transient artwork for every playback save', ()
 
 test('window and titlebar use the shared Android artwork, not a text-note substitute', () => {
   assert.match(shell, /<Image x:Name="AppIcon"/);
-  assert.match(source, /AppWindow.SetIcon\(Path.Combine\(AppContext.BaseDirectory, "Assets", "Music.ico"\)\)/);
-  assert.match(source, /C<Image>\("AppIcon"\).Source/);
-  assert.match(source, /Path.Combine\(AppContext.BaseDirectory, "Assets", "Music.png"\)/);
+  assert.match(source, /InitializeJamTheme\(\);/);
+  const theme = readFileSync(new URL('MainWindow.Theme.cs', app), 'utf8');
+  assert.match(theme, /Path.Combine\(AppContext.BaseDirectory, "Assets", name\)/);
+  assert.match(theme, /AppWindow\.SetTaskbarIcon\(icon \+ "\.ico"\)/);
+  assert.match(theme, /C<Image>\("AppIcon"\)\.Source/);
 });
 
 test('new updater suites are wired into build and installer validation', () => {

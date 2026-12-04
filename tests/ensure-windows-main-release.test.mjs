@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
 import test from 'node:test';
 
 const script = new URL('../scripts/ensure-windows-main-release.mjs', import.meta.url);
 const sha = 'a'.repeat(40);
 const otherSha = 'b'.repeat(40);
 const repository = 'owner/music';
-const root = '/fixture/source';
+const root = resolve(tmpdir(), 'music release fixture', 'source');
 const tag = 'v0.1.42';
 const prefix = `repos/${repository}`;
 const releasePath = `${prefix}/releases/tags/${tag}`;

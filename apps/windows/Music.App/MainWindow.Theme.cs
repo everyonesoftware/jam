@@ -3,16 +3,19 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
+using Path = System.IO.Path;
 
 namespace Music.App;
 
 public sealed partial class MainWindow
 {
     private readonly IReadOnlyDictionary<JamThemeChoice, JamThemePalette> jamPalettes = JamThemePalette.LoadEmbedded();
-    private string ThemePreferencePath => System.IO.Path.Combine(ProfileStore.LocalDirectoryPath, "theme-choice");
+    private string ThemePreferencePath => Path.Combine(ProfileStore.LocalDirectoryPath, "theme-choice");
     private JamThemeChoice jamChoice;
     private ThemeSettings? jamSystemTheme;
+    private string? appliedJamIcon;
     private readonly List<(string Flavor, Border Face, Ellipse Dot, Border Line, Border Chip)> jamSwatches = [];
     private readonly HashSet<ContentDialog> jamDialogs = [];
 
@@ -140,6 +143,7 @@ public sealed partial class MainWindow
         root.RequestedTheme = highContrast ? ElementTheme.Default : jamChoice.Mode == "light" ? ElementTheme.Light : ElementTheme.Dark;
         foreach (var dialog in jamDialogs) dialog.RequestedTheme = root.RequestedTheme;
         UpdateSwatches(highContrast);
+        UpdateJamIcon(highContrast);
 
         // Native caption colors are copied values, not binding targets. Restore
         // OS defaults in High Contrast so custom caption colors do not mask it.
@@ -152,6 +156,16 @@ public sealed partial class MainWindow
         caption.ButtonHoverForegroundColor = highContrast ? null : JamThemeBrushes.Text.Color;
         caption.ButtonPressedBackgroundColor = highContrast ? null : JamThemeBrushes.Fill.Color;
         caption.ButtonPressedForegroundColor = highContrast ? null : JamThemeBrushes.OnAccent.Color;
+    }
+
+    private void UpdateJamIcon(bool highContrast)
+    {
+        var name = highContrast ? "Music" : Path.Combine("ThemeIcons", $"{jamChoice.Flavor}-{jamChoice.Mode}");
+        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", name);
+        if (icon == appliedJamIcon) return;
+        AppWindow.SetTaskbarIcon(icon + ".ico");
+        C<Image>("AppIcon").Source = new BitmapImage(new Uri(icon + ".png"));
+        appliedJamIcon = icon;
     }
 
     private void UpdateSwatches(bool highContrast)

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { workflowJobs } from './helpers/workflow.mjs';
+import { readWorkflow as read, workflowJobs } from './helpers/workflow.mjs';
 
 const directory = new URL('../.github/workflows/', import.meta.url);
-const read = name => readFileSync(new URL(name, directory), 'utf8');
+
 const triggers = text => '\n' + (text.split('\non:\n')[1]?.split('\npermissions:')[0] ?? '');
 
 test('new Android releases omit build and installation boilerplate', () => {

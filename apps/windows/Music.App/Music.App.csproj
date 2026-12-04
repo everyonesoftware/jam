@@ -69,6 +69,9 @@
     <None Remove="Assets/Music.ico;Assets/Music.png" />
     <Content Include="Assets/Music.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets/Music.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Remove="Assets/ThemeIcons/*.ico;Assets/ThemeIcons/*.png" />
+    <None Remove="Assets/ThemeIcons/*.ico;Assets/ThemeIcons/*.png" />
+    <Content Include="Assets/ThemeIcons/*.ico;Assets/ThemeIcons/*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="PublishMergedWinUIResources" AfterTargets="Publish" Condition="'$(OS)' == 'Windows_NT'">
     <!-- The PRI targets generate this after the SDK computes its publish inventory. -->

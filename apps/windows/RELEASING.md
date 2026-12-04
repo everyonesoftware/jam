@@ -61,7 +61,7 @@ Velopack uses `--packTitle Jam` for the installer and the installed display name
 
 Run `npm ci --ignore-scripts`, then `node scripts/generate-windows-icons.mjs` to regenerate `Music.App/Assets/Music.ico`, `Music.png`, and `Music.svg` from Android's `ic_audio_foreground.xml` and `icon_colors.xml`. The pinned WASM renderer produces 16/20/24/32/40/48/64/96/128/256px PNG frames for the ICO. The app embeds the ICO into its executable and copies ICO/PNG to build and publish output. The release workflow sets the pinned Velopack `VPK_ICON` environment option so setup, uninstaller, and shortcut branding use the same icon. Local builders must set it as shown above; omitting it leaves Velopack's package icon unspecified.
 
-Run `node --test tests/windows-branding.test.mjs` after changing Android icon resources or regenerating assets. Native Windows acceptance must still check the installed shortcut, taskbar, and setup/uninstall icons; source contracts and Linux cross-pack probes cannot establish shell rendering.
+The same generator recolors the jar from `shared/themes/jam-palettes.json` and writes one ICO/PNG pair per appearance and flavor to `Music.App/Assets/ThemeIcons/`. Jam switches that pair on its running taskbar button and custom title bar; the executable, shortcuts, and installer keep the default artwork. Regenerate and run `node --test tests/windows-branding.test.mjs` after changing either the Android artwork or the palette catalog. Verify the visible Windows taskbar and title bar while switching themes; source contracts and Linux cross-pack probes cannot establish shell rendering.
 
 ## Package footprint
 

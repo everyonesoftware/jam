@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { readWorkflow } from './helpers/workflow.mjs';
 
 const policy = new URL('../scripts/windows-publication-policy.mjs', import.meta.url);
 const check = (androidChanged, androidOutcome, windowsOutcome = 'success') => spawnSync(process.execPath, [fileURLToPath(policy)], {
@@ -19,7 +19,7 @@ test('ready Windows with changed but skipped Android fails with actionable rerun
 });
 
 test('workflow runs the policy instead of silently gating Windows on Android success', () => {
-  const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const workflow = readWorkflow();
   const step = workflow.split('- name: Publish Windows installer and full update feed in the Music release')[1]?.split('\n      - name:')[0] ?? '';
   assert.match(step, /if: \$\{\{ !cancelled\(\) && steps.windows_download.outcome == 'success' \}\}/);
   assert.match(step, /ANDROID_CHANGED: \$\{\{ needs.validate.outputs.android_changed \}\}/);
@@ -29,7 +29,7 @@ test('workflow runs the policy instead of silently gating Windows on Android suc
 });
 
 // Execute the actual workflow shell, substituting only the live publisher.
-const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+const workflow = readWorkflow();
 const step = workflow.split('- name: Publish Windows installer and full update feed in the Music release')[1].split('\n      - name:')[0];
 const condition = step.match(/if: \$\{\{ (.*) \}\}/)[1];
 const run = step.split('run: |\n')[1].split('\n').map(line => line.replace(/^          /, '')).join('\n');

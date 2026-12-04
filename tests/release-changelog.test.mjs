@@ -126,7 +126,7 @@ test('rejects shallow, missing, conflicting, divergent and misversioned publicat
   assert.throws(() => build([first]), /Full history/);
 });
 
-test('real CLI enriches the workflow Android directory before unchanged Python validation, with only read-only GitHub calls', t => {
+test('real CLI enriches the workflow Android directory with only fixture GitHub reads', t => {
   const f = history(t), first = f.commit('android/a', 'first'), head = f.commit('android/b', 'fix: Playback');
   const directory = join(f.root, 'dist'); mkdirSync(directory);
   const { createHash } = process.getBuiltinModule('node:crypto');
@@ -134,16 +134,33 @@ test('real CLI enriches the workflow Android directory before unchanged Python v
   const manifest = { ...head, tag: `v${head.version}`, count: 2, apk, bytes: 3, sha256 };
   writeFileSync(join(directory, apk), 'APK'); writeFileSync(join(directory, apk + '.sha256'), `${sha256}  ${apk}\n`);
   writeFileSync(join(directory, 'release.json'), JSON.stringify(manifest));
-  const bin = join(f.root, 'bin'); mkdirSync(bin);
   const fixture = publicationApi([first]);
   const responses = {};
   for (const path of ['releases?per_page=100', 'releases/1/assets?per_page=100', 'releases/assets/100', `git/ref/tags/v${first.version}`]) responses[`repos/owner/music/${path}`] = fixture.api(path);
-  writeFileSync(join(bin, 'responses.json'), JSON.stringify(responses));
-  writeFileSync(join(bin, 'gh'), '#!/usr/bin/env node\n' + `const fs = require('node:fs'); const responses=JSON.parse(fs.readFileSync(${JSON.stringify(join(bin, 'responses.json'))})); const args=process.argv.slice(2); if(args[0]!=='api'||!(args[1] in responses)||args.includes('--method')) process.exit(2); process.stdout.write(JSON.stringify(responses[args[1]]));`, { mode: 0o755 });
+  const preload = join(f.root, 'fixture-gh.cjs');
+  writeFileSync(preload, `
+    const child = require('node:child_process');
+    const assert = require('node:assert/strict');
+    const { spawnSync } = child;
+    const responses = ${JSON.stringify(responses)};
+    child.spawnSync = (command, args, options) => {
+      if (command === 'git') return spawnSync(command, args, options);
+      assert.equal(command, 'gh');
+      const [verb, endpoint, ...flags] = args;
+      assert.equal(verb, 'api');
+      assert.ok(Object.hasOwn(responses, endpoint), endpoint);
+      assert.deepEqual(flags, endpoint.endsWith('?per_page=100') ? ['--paginate', '--slurp']
+        : /\\/releases\\/assets\\//.test(endpoint) ? ['-H', 'Accept: application/octet-stream', '--cache', '24h'] : []);
+      return { status: 0, stdout: JSON.stringify(responses[endpoint]), stderr: '' };
+    };
+    require('node:module').syncBuiltinESMExports();
+  `);
   const command = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8').match(/^          (node scripts\/release-changelog\.mjs --platform android[^\n]+)$/m)?.[1];
   assert.ok(command, 'exercise the actual workflow CLI, not a separately maintained argument list');
-  const shell = command.replace('node scripts/release-changelog.mjs', `${JSON.stringify(process.execPath)} ${JSON.stringify(fileURLToPath(new URL('../scripts/release-changelog.mjs', import.meta.url)))}`).replace('dist/android', JSON.stringify(directory)) + ` --root ${JSON.stringify(f.root)}`;
-  const result = spawnSync('bash', ['-euo', 'pipefail', '-c', shell], { encoding: 'utf8', env: { ...process.env, GH_REPO: 'owner/music', PATH: bin + ':' + process.env.PATH } });
+  const [, script, ...workflowArgs] = command.trim().split(/\s+/);
+  assert.ok(workflowArgs.includes('dist/android') && workflowArgs.includes('"$GH_REPO"'));
+  const args = workflowArgs.map(arg => arg === 'dist/android' ? directory : arg === '"$GH_REPO"' ? 'owner/music' : arg);
+  const result = spawnSync(process.execPath, ['--require', preload, fileURLToPath(new URL(`../${script}`, import.meta.url)), ...args, '--root', f.root], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(readFileSync(join(directory, 'release.json'))).changelog, buildChangelog({ root: f.root, platform: 'android', head, publications: [first] }));
   assert.equal(readFileSync(join(directory, apk), 'utf8'), 'APK');
