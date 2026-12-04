@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 
-test('platform ownership includes shared inputs, renames/deletions, branding dependencies and docs-only skips', async () => {
+test('platform ownership includes shared inputs, branding dependencies and validation-only skips', async () => {
   const { affectedComponents } = await import('../scripts/selective-builds.mjs');
   for (const [paths, expected] of [
     [['android/app/src/main/java/Player.kt'], ['android']],
@@ -21,7 +21,11 @@ test('platform ownership includes shared inputs, renames/deletions, branding dep
     [['scripts/current-downloads.mjs', 'tests/current-downloads.test.mjs', '.github/workflows/current-downloads.yml'], []],
     [['scripts/publish-android-release.mjs', 'scripts/publish-release-index.mjs', 'scripts/release-publication.mjs', 'tests/publish-android-release.test.mjs', 'tests/publish-release-index.test.mjs', 'tests/update-index-rollout.test.mjs'], []],
     [['android/app/src/main/res/drawable/ic_audio_foreground.xml'], ['android', 'windows']],
-    [['scripts/selective-builds.mjs'], ['android', 'windows', 'web']],
+    [['scripts/selective-builds.mjs'], []],
+    [['tests/selective-builds.test.mjs'], []],
+    [['tests/ci-workflow.test.mjs'], []],
+    [['tests/helpers/workflow.mjs'], ['windows']],
+    [['scripts/selective-builds.mjs', 'tests/selective-builds.test.mjs', 'tests/ci-workflow.test.mjs', 'tests/helpers/workflow.mjs', 'apps/windows/Music.App/MainWindow.Theme.cs'], ['windows']],
     [['.github/workflows/android-release.yml'], ['android']],
     [['scripts/ensure-windows-main-release.mjs'], ['windows']],
     [['tests/ensure-windows-main-release.test.mjs'], ['windows']],

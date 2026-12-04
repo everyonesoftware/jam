@@ -15,7 +15,9 @@ Native SDK setup, native compilation, signing, installers and publication run on
 | A platform's workflow | That platform only | That platform only | That platform only |
 | Root/platform README and release documentation, `docs/**` | Skip | Skip | Skip |
 | Release index tooling and tests | Skip | Skip | Skip |
-| Shared/unknown inputs or selective-build detector/tests | Build | Build | Build/test |
+| Selective-build detector/tests and `tests/ci-workflow.test.mjs` (always checked in `validate`) | Skip | Skip | Skip |
+| Shared workflow test reader (`tests/helpers/workflow.mjs`) | Skip | Build | Skip |
+| Shared/unknown inputs | Build | Build | Build/test |
 
 The rules live in `scripts/selective-builds.mjs`; unknown paths deliberately affect every component until explicitly classified. Deletions and renames retain both affected paths through `git diff --no-renames`. There is no released web player to publish: browser studies are checked in the separate `browser-prototypes` job, gated by validation's `web` output.
 
