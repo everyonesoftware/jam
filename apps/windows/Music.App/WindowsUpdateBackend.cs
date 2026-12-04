@@ -14,12 +14,13 @@ namespace Music.App;
 /// <summary>Resolve the Windows release from the platform index, then use Velopack for its feed and package.</summary>
 public sealed class WindowsGithubSource : GithubSource
 {
-    public const string Repository = "https://github.com/everyonesoftware/music";
+    private const string RepositorySlug = "everyonesoftware/jam";
+    public const string Repository = "https://github.com/" + RepositorySlug;
     public const string Channel = "win-x64";
     private const string IndexName = "latest-versions.json";
     private const string IndexUrl = Repository + "/releases/latest/download/" + IndexName;
-    private const string TaggedAssetPath = "/everyonesoftware/music/releases/download/";
-    private const string TagApi = "https://api.github.com/repos/everyonesoftware/music/releases/tags/";
+    private const string TaggedAssetPath = "/" + RepositorySlug + "/releases/download/";
+    private const string TagApi = "https://api.github.com/repos/" + RepositorySlug + "/releases/tags/";
     private const string FeedName = "releases." + Channel + ".json";
     private const int MaximumIndexBytes = 16 * 1024;
     private const int MaximumReleaseBytes = 1024 * 1024;

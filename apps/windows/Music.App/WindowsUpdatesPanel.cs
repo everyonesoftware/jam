@@ -76,7 +76,7 @@ internal sealed partial class WindowsUpdatesPanel : IDisposable
         if (count == 0) notesContent.Children.Add(NoteText("No user-facing Windows changes in this source range."));
         var details = new StackPanel { Spacing = 8 };
         details.Children.Add(CommitLink($"{changes.BaseRevision[..7]}…{changes.HeadRevision[..7]}",
-            $"https://github.com/everyonesoftware/music/compare/{changes.BaseRevision}...{changes.HeadRevision}",
+            $"{WindowsGithubSource.Repository}/compare/{changes.BaseRevision}...{changes.HeadRevision}",
             $"Compare source range {changes.BaseRevision[..7]} to {changes.HeadRevision[..7]} on GitHub (opens in your browser)"));
         foreach (var commit in changes.Commits)
         {
@@ -84,7 +84,7 @@ internal sealed partial class WindowsUpdatesPanel : IDisposable
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.Children.Add(CommitLink(commit.Sha[..7],
-                $"https://github.com/everyonesoftware/music/commit/{commit.Sha}",
+                $"{WindowsGithubSource.Repository}/commit/{commit.Sha}",
                 $"View commit {commit.Sha[..7]} on GitHub (opens in your browser)"));
             var subject = NoteText(commit.Subject);
             subject.VerticalAlignment = VerticalAlignment.Center;

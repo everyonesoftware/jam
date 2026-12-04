@@ -16,8 +16,8 @@ namespace Music.Update.Tests;
 
 public sealed class WindowsFeedTests
 {
-    private const string IndexUrl = "https://github.com/everyonesoftware/music/releases/latest/download/latest-versions.json";
-    private const string TagUrl = "https://api.github.com/repos/everyonesoftware/music/releases/tags/v0.1.20";
+    private const string IndexUrl = "https://github.com/everyonesoftware/jam/releases/latest/download/latest-versions.json";
+    private const string TagUrl = "https://api.github.com/repos/everyonesoftware/jam/releases/tags/v0.1.20";
     private const string ValidIndex = """{"schema":1,"android":"v0.1.99","windows":"v0.1.20"}""";
 
     [Fact]
@@ -37,7 +37,7 @@ public sealed class WindowsFeedTests
         Assert.Equal([Root + FeedName, Root + PackageName], downloader.Requests);
     }
 
-    private const string TaggedIndexPath = "/everyonesoftware/music/releases/download/v0.1.99/latest-versions.json";
+    private const string TaggedIndexPath = "/everyonesoftware/jam/releases/download/v0.1.99/latest-versions.json";
     private const string TaggedIndexUrl = "https://github.com" + TaggedIndexPath;
     private const string IndexCdnUrl = "https://release-assets.githubusercontent.com/index-fixture?sig=example";
     private const string LegacyCdnUrl = "https://objects.githubusercontent.com/index-fixture?sig=example";
@@ -63,10 +63,11 @@ public sealed class WindowsFeedTests
     [InlineData(0, null)]
     [InlineData(0, "https://outside.invalid/index.json")]
     [InlineData(0, IndexCdnUrl)]
-    [InlineData(0, "/someone-else/music/releases/download/v0.1.99/latest-versions.json")]
-    [InlineData(0, "/everyonesoftware/music/releases/download/v0.1.099/latest-versions.json")]
-    [InlineData(0, "/everyonesoftware/music/releases/download/v0.1.99-preview/latest-versions.json")]
-    [InlineData(0, "/everyonesoftware/music/releases/download/v0.1.99/windows-release.json")]
+    [InlineData(0, "/someone-else/jam/releases/download/v0.1.99/latest-versions.json")]
+    [InlineData(0, "/everyonesoftware/music/releases/download/v0.1.99/latest-versions.json")]
+    [InlineData(0, "/everyonesoftware/jam/releases/download/v0.1.099/latest-versions.json")]
+    [InlineData(0, "/everyonesoftware/jam/releases/download/v0.1.99-preview/latest-versions.json")]
+    [InlineData(0, "/everyonesoftware/jam/releases/download/v0.1.99/windows-release.json")]
     [InlineData(0, TaggedIndexPath + "?private=fixture")]
     [InlineData(1, "http://release-assets.githubusercontent.com/index-fixture")]
     [InlineData(1, "https://release-assets.githubusercontent.com:444/index-fixture")]
@@ -107,7 +108,7 @@ public sealed class WindowsFeedTests
 
     [Theory]
     [InlineData(TagUrl)]
-    [InlineData("/repos/everyonesoftware/music/releases/tags/v0.1.99")]
+    [InlineData("/repos/everyonesoftware/jam/releases/tags/v0.1.99")]
     [InlineData(IndexCdnUrl)]
     public async Task Discovery_never_follows_a_tag_api_redirect(string location)
     {

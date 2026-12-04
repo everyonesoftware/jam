@@ -36,8 +36,8 @@ test('initial status and retry copy describe a new update check, not disclosure 
 });
 test('commit details use one native compare link and individual commit links with full GitHub identities', () => {
   assert.match(panel, /details\.Children\.Add\(CommitLink\(\$"\{changes\.BaseRevision\[\.\.7\]\}…\{changes\.HeadRevision\[\.\.7\]\}"/);
-  assert.match(panel, /\$"https:\/\/github\.com\/everyonesoftware\/music\/compare\/\{changes\.BaseRevision\}\.\.\.\{changes\.HeadRevision\}"/);
-  assert.match(panel, /CommitLink\(commit\.Sha\[\.\.7\],\s*\$"https:\/\/github\.com\/everyonesoftware\/music\/commit\/\{commit\.Sha\}"/);
+  assert.match(panel, /\$"\{WindowsGithubSource\.Repository\}\/compare\/\{changes\.BaseRevision\}\.\.\.\{changes\.HeadRevision\}"/);
+  assert.match(panel, /CommitLink\(commit\.Sha\[\.\.7\],\s*\$"\{WindowsGithubSource\.Repository\}\/commit\/\{commit\.Sha\}"/);
   assert.match(panel, /var subject = NoteText\(commit\.Subject\)/);
   assert.match(panel, /row\.Children\.Add\(subject\)/);
   assert.match(panel, /new Grid \{ ColumnSpacing = 9 \}/);

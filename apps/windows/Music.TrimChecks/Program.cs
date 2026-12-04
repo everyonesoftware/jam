@@ -55,7 +55,7 @@ finally { Directory.Delete(directory, true); }
     var feed = await source.GetReleaseFeed(NullVelopackLogger.Instance, "MusicWindows", "win-x64");
     Require(feed.Assets.Length == 1 && feed.Assets[0].Version.ToString() == "0.1.32", "Windows update feed");
     await source.DownloadReleaseEntry(NullVelopackLogger.Instance, feed.Assets[0], "unused", _ => { }, CancellationToken.None);
-    Require(downloader.LastDownload == "https://github.com/everyonesoftware/music/releases/download/v0.1.32/MusicWindows-0.1.32-win-x64-full.nupkg", "package origin");
+    Require(downloader.LastDownload == "https://github.com/everyonesoftware/jam/releases/download/v0.1.32/MusicWindows-0.1.32-win-x64-full.nupkg", "package origin");
 }
 try
 {
@@ -79,18 +79,18 @@ sealed class FixtureDownloader : IFileDownloader
         throw new InvalidOperationException($"Unexpected string request: {url}");
     public Task<byte[]> DownloadBytes(string url, IDictionary<string, string>? headers = null, double timeout = 30)
     {
-        if (url == "https://github.com/everyonesoftware/music/releases/latest/download/latest-versions.json")
+        if (url == "https://github.com/everyonesoftware/jam/releases/latest/download/latest-versions.json")
             return Task.FromResult("""{"schema":1,"android":"v0.1.34","windows":"v0.1.32"}"""u8.ToArray());
-        if (url == "https://api.github.com/repos/everyonesoftware/music/releases/tags/v0.1.32")
+        if (url == "https://api.github.com/repos/everyonesoftware/jam/releases/tags/v0.1.32")
         {
             string json = """
                 {"tag_name":"v0.1.32","draft":false,"prerelease":false,"published_at":"2025-01-01T00:00:00Z","assets":[
-                {"name":"releases.win-x64.json","browser_download_url":"https://github.com/everyonesoftware/music/releases/download/v0.1.32/releases.win-x64.json"},
-                {"name":"MusicWindows-0.1.32-win-x64-full.nupkg","browser_download_url":"https://github.com/everyonesoftware/music/releases/download/v0.1.32/MusicWindows-0.1.32-win-x64-full.nupkg"}]}
+                {"name":"releases.win-x64.json","browser_download_url":"https://github.com/everyonesoftware/jam/releases/download/v0.1.32/releases.win-x64.json"},
+                {"name":"MusicWindows-0.1.32-win-x64-full.nupkg","browser_download_url":"https://github.com/everyonesoftware/jam/releases/download/v0.1.32/MusicWindows-0.1.32-win-x64-full.nupkg"}]}
                 """;
-            return Task.FromResult(Encoding.UTF8.GetBytes(WrongOrigin ? json.Replace("https://github.com/everyonesoftware/music/releases/download/", "https://other.invalid/", StringComparison.Ordinal) : json));
+            return Task.FromResult(Encoding.UTF8.GetBytes(WrongOrigin ? json.Replace("https://github.com/everyonesoftware/jam/releases/download/", "https://other.invalid/", StringComparison.Ordinal) : json));
         }
-        if (url != "https://github.com/everyonesoftware/music/releases/download/v0.1.32/releases.win-x64.json")
+        if (url != "https://github.com/everyonesoftware/jam/releases/download/v0.1.32/releases.win-x64.json")
             throw new InvalidOperationException("Unexpected fixture feed.");
         return Task.FromResult(Encoding.UTF8.GetBytes("""
             {"Assets":[{"PackageId":"MusicWindows","Version":"0.1.32","Type":"Full","FileName":"MusicWindows-0.1.32-win-x64-full.nupkg","Size":100,"SHA256":"ABCD"}]}

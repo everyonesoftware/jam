@@ -369,7 +369,7 @@ public sealed class WindowsChangelogTests
             Requests.Add(url);
             if (url == $"{WindowsGithubSource.Repository}/releases/latest/download/latest-versions.json")
                 return Task.FromResult("""{"schema":1,"android":"v0.1.31","windows":"v0.1.30"}"""u8.ToArray());
-            if (url == "https://api.github.com/repos/everyonesoftware/music/releases/tags/v0.1.30")
+            if (url == "https://api.github.com/repos/everyonesoftware/jam/releases/tags/v0.1.30")
             {
                 var manifestNames = Fault == "missing" ? Names : Fault == "duplicate" ? Names.Concat(["windows-release.json", "WINDOWS-RELEASE.JSON"]) : Names.Append("windows-release.json");
                 string release = JsonSerializer.Serialize(new {
