@@ -24,14 +24,58 @@
         <meta-data android:name="androidx.car.app.TintableAttributionIcon" android:resource="@drawable/ic_audio_notification" />
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
                 <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <activity-alias android:name=".Launcher_strawberry_dark" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="true" android:icon="@mipmap/ic_launcher">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Launcher_strawberry_light" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_strawberry_light">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Launcher_blackberry_dark" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_blackberry_dark">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Launcher_blackberry_light" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_blackberry_light">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Launcher_blueberry_dark" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_blueberry_dark">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Launcher_blueberry_light" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_blueberry_light">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Launcher_apricot_dark" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_apricot_dark">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Launcher_apricot_light" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_apricot_light">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Launcher_orange_dark" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_orange_dark">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Launcher_orange_light" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_orange_light">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Launcher_apple_dark" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_apple_dark">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Launcher_apple_light" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_apple_light">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
         <!-- Only the app-private update cache is shared, with temporary read grants. -->
         <provider
             android:name="androidx.core.content.FileProvider"

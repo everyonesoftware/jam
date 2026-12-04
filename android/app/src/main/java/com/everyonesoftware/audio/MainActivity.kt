@@ -23,9 +23,12 @@ import kotlinx.coroutines.launch
 import com.everyonesoftware.audio.ui.AudioApp
 import com.everyonesoftware.audio.ui.AudioTheme
 import com.everyonesoftware.audio.ui.AudioViewModel
+import com.everyonesoftware.audio.ui.JamFlavor
 import com.everyonesoftware.audio.ui.JamMode
 import com.everyonesoftware.audio.ui.JamThemePreferences
+import com.everyonesoftware.audio.ui.JamThemeSelection
 import com.everyonesoftware.audio.data.NetworkRecovery
+import net.everyonesoftware.android.launcher.LauncherIcons
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -40,6 +43,12 @@ class MainActivity : ComponentActivity() {
         model.onLaunch()
         val preferences = JamThemePreferences(applicationContext)
         val theme = mutableStateOf(preferences.read())
+        val defaultTheme = JamThemeSelection()
+        val otherAliases = JamFlavor.entries.flatMap { flavor ->
+            JamMode.entries.map { mode -> JamThemeSelection(flavor, mode) }
+        }.filterNot { it == defaultTheme }.map { it.launcherAlias() }
+        val launcher = LauncherIcons(applicationContext, defaultTheme.launcherAlias(), *otherAliases.toTypedArray())
+        launcher.select(theme.value.launcherAlias())
         applySystemBarMode(theme.value.mode)
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
@@ -48,6 +57,7 @@ class MainActivity : ComponentActivity() {
                 val previous = theme.value
                 if (selection != previous) {
                     preferences.write(selection)
+                    launcher.select(selection.launcherAlias())
                     if (selection.mode != previous.mode) applySystemBarMode(selection.mode)
                     theme.value = selection
                 }
@@ -66,6 +76,8 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun JamThemeSelection.launcherAlias() = ".Launcher_${flavor.id}_${mode.id}"
 
     private fun applySystemBarMode(mode: JamMode) {
         val style = if (mode == JamMode.LIGHT) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)

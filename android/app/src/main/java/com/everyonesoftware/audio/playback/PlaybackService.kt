@@ -278,11 +278,12 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         val builder = MediaLibrarySession.Builder(this, sessionPlayer, callback)
-        packageManager.getLaunchIntentForPackage(packageName)?.let { intent ->
-            intent.action = MainActivity.ACTION_OPEN_PLAYER
-            builder.setSessionActivity(PendingIntent.getActivity(this, 0, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-        }
+        // A launcher alias can be disabled while the session still owns this PendingIntent.
+        val openPlayer = Intent(this, MainActivity::class.java)
+            .setAction(MainActivity.ACTION_OPEN_PLAYER)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        builder.setSessionActivity(PendingIntent.getActivity(this, 0, openPlayer,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         librarySession = builder.build()
         serviceScope.launch {
             try {

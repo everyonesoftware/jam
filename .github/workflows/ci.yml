@@ -121,6 +121,7 @@ jobs:
       - name: Run native unit tests and lint
         env:
           COMMIT_COUNT: ${{ steps.version.outputs.count }}
+          ANDROID_COMMON_MAVEN_MIRROR: ${{ github.repository == 'everyonesoftware/jam' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.ANDROID_COMMON_MAVEN_MIRROR || '' }}
         run: |
           node --test android/validation/shared-updates.test.mjs
           bash android/gradlew -p android :app:testDebugUnitTest :app:lintDebug "-PaudioCommitCount=$COMMIT_COUNT" --no-daemon
@@ -128,6 +129,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           COMMIT_COUNT: ${{ steps.version.outputs.count }}
+          ANDROID_COMMON_MAVEN_MIRROR: ${{ github.repository == 'everyonesoftware/jam' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.ANDROID_COMMON_MAVEN_MIRROR || '' }}
           AUDIO_KEYSTORE_BASE64: ${{ secrets.AUDIO_KEYSTORE_BASE64 }}
           AUDIO_KEYSTORE_PASSWORD: ${{ secrets.AUDIO_KEYSTORE_PASSWORD }}
           AUDIO_KEY_ALIAS: ${{ secrets.AUDIO_KEY_ALIAS }}

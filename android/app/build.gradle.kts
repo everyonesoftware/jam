@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -92,17 +94,80 @@ abstract class PackageJamPalettes : DefaultTask() {
     }
 }
 
+@CacheableTask
+abstract class GenerateJamLauncherIcons : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val palettes: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val foreground: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val root = output.get().asFile
+        root.deleteRecursively()
+        fun resource(directory: String, name: String, xml: String) {
+            root.resolve("$directory/$name.xml").apply { parentFile.mkdirs(); writeText(xml) }
+        }
+        val template = foreground.get().asFile.readText()
+        val colors = StringBuilder("<resources>\n")
+        for (entry in JsonSlurper().parse(palettes.get().asFile) as List<*>) {
+            val palette = entry as Map<*, *>
+            fun color(key: String) = (palette[key] as String).also { require(it.matches(Regex("#[0-9a-fA-F]{6}"))) }
+            val flavor = palette["flavor"] as String
+            val mode = palette["mode"] as String
+            require(flavor.matches(Regex("[a-z]+")) && mode in listOf("dark", "light"))
+            if (flavor == "strawberry" && mode == "dark") continue // Keep the original default art.
+            val name = "ic_launcher_${flavor}_$mode"
+            val dark = mode == "dark"
+            val body = color("accent")
+            val lidAndLabel = if (dark) color("text") else color("onAccent")
+            val note = if (dark) color("onAccent") else color("accent")
+            val background = color("background")
+            colors.append("    <color name=\"${name}_background\">$background</color>\n")
+            resource("drawable", "${name}_foreground", template
+                .replace("#FFF0C9", lidAndLabel)
+                .replace("#F99197", body)
+                .replace("#762747", note)
+                .replace("#F9AB78", body))
+            for (api in listOf(26, 33)) {
+                val monochrome = if (api == 33) "\n    <monochrome android:drawable=\"@drawable/ic_audio_monochrome\" />" else ""
+                resource("mipmap-anydpi-v$api", name, """
+                    <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+                        <background android:drawable="@color/${name}_background" />
+                        <foreground android:drawable="@drawable/${name}_foreground" />$monochrome
+                    </adaptive-icon>
+                """.trimIndent() + "\n")
+            }
+        }
+        resource("values", "jam_launcher_colors", colors.append("</resources>\n").toString())
+    }
+}
+
 androidComponents.onVariants { variant ->
     val variantName = variant.name.replaceFirstChar { it.uppercaseChar() }
+    val paletteSource = rootProject.layout.projectDirectory.file("../shared/themes/jam-palettes.json")
     val palette = tasks.register<PackageJamPalettes>("package${variantName}JamPalettes") {
-        source.set(rootProject.layout.projectDirectory.file("../shared/themes/jam-palettes.json"))
+        source.set(paletteSource)
         output.set(layout.buildDirectory.dir("generated/jam-palettes/${variant.name}"))
     }
     variant.sources.assets!!.addGeneratedSourceDirectory(palette, PackageJamPalettes::output)
+    val icons = tasks.register<GenerateJamLauncherIcons>("generate${variantName}JamLauncherIcons") {
+        palettes.set(paletteSource)
+        foreground.set(layout.projectDirectory.file("src/main/res/drawable/ic_audio_foreground.xml"))
+        output.set(layout.buildDirectory.dir("generated/jam-launcher-icons/${variant.name}"))
+    }
+    variant.sources.res!!.addGeneratedSourceDirectory(icons, GenerateJamLauncherIcons::output)
 }
 
 dependencies {
-    implementation("net.everyonesoftware.android:updates-ui:0.1.4")
+    implementation("net.everyonesoftware.android:updates-ui:0.1.9")
+    implementation("net.everyonesoftware.android:launcher-icons:0.1.9")
     val composeBom = platform("androidx.compose:compose-bom:2025.11.01")
     implementation(composeBom)
     androidTestImplementation(composeBom)

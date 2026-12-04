@@ -1,5 +1,14 @@
 package com.everyonesoftware.audio
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.os.Build
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
@@ -9,6 +18,9 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,6 +28,83 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ThemeFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun launcherIconFollowsSettingsAndRepairsManifestDefaultsOnLaunch() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val preferences = context.getSharedPreferences("jam_theme", Context.MODE_PRIVATE)
+        val previousFlavor = preferences.getString("flavor", null)
+        val previousMode = preferences.getString("mode", null)
+        check(preferences.edit().remove("flavor").remove("mode").commit())
+        try {
+            ActivityScenario.launch(MainActivity::class.java).close()
+            val default = launcherEntry(context)
+            val icons = mutableSetOf(default.iconResource)
+            val artwork = mutableSetOf(launcherArtwork(context, default))
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                lateinit var original: MainActivity
+                scenario.onActivity { original = it }
+                openSettings()
+                for (mode in listOf("Dark", "Light")) {
+                    choice(mode).performScrollTo().performClick().assertIsSelected()
+                    for (flavor in listOf("Strawberry", "Blackberry", "Blueberry", "Apricot", "Orange", "Apple")) {
+                        choice(flavor).performScrollTo().performClick().assertIsSelected()
+                        val entry = launcherEntry(context)
+                        if (mode == "Dark" && flavor == "Strawberry") {
+                            assertEquals(default.iconResource, entry.iconResource)
+                        } else {
+                            assertTrue("$flavor $mode needs its own icon", icons.add(entry.iconResource))
+                            assertTrue("$flavor $mode needs distinct artwork", artwork.add(launcherArtwork(context, entry)))
+                        }
+                        scenario.onActivity { assertSame(original, it) }
+                    }
+                }
+            }
+            val saved = launcherEntry(context)
+            assertNotEquals(default.activityInfo.name, saved.activityInfo.name)
+            for (entry in listOf(default, saved)) {
+                context.packageManager.setComponentEnabledSetting(
+                    ComponentName(context.packageName, entry.activityInfo.name),
+                    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, PackageManager.DONT_KILL_APP,
+                )
+            }
+            assertEquals(default.iconResource, launcherEntry(context).iconResource)
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertEquals(saved.iconResource, launcherEntry(context).iconResource)
+                openSettings()
+                choice("Dark").performScrollTo().performClick().assertIsSelected()
+                choice("Strawberry").performScrollTo().performClick().assertIsSelected()
+                assertEquals(default.iconResource, launcherEntry(context).iconResource)
+            }
+        } finally {
+            check(preferences.edit().putString("flavor", previousFlavor).putString("mode", previousMode).commit())
+            ActivityScenario.launch(MainActivity::class.java).close()
+        }
+    }
+
+    private fun launcherEntry(context: Context): ResolveInfo {
+        val packages = context.packageManager
+        val entries = packages.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.packageName), 0,
+        )
+        assertEquals("Jam must have exactly one enabled launcher entry", 1, entries.size)
+        return entries.single().also {
+            assertEquals("Jam", it.loadLabel(packages).toString())
+            assertTrue(it.loadIcon(packages) is AdaptiveIconDrawable)
+        }
+    }
+
+    private fun launcherArtwork(context: Context, entry: ResolveInfo): List<Int> {
+        val icon = entry.loadIcon(context.packageManager) as AdaptiveIconDrawable
+        if (Build.VERSION.SDK_INT >= 33) assertTrue("Missing monochrome layer", icon.monochrome != null)
+        val size = 48
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        icon.setBounds(0, 0, size, size)
+        icon.draw(Canvas(bitmap))
+        val pixels = IntArray(size * size)
+        bitmap.getPixels(pixels, 0, size, 0, 0, size, size)
+        bitmap.recycle()
+        return pixels.toList()
+    }
 
     @Test fun changesApplyImmediatelyAcrossSettingsUpdatesAndWelcome() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

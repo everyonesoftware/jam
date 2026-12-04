@@ -2,6 +2,9 @@ package com.everyonesoftware.audio.playback
 
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+import android.content.pm.PackageManager.DONT_KILL_APP
 import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -902,6 +905,14 @@ class AndroidAutoTest {
                 modelRef.set(androidx.lifecycle.ViewModelProvider(activity)[com.everyonesoftware.audio.ui.AudioViewModel::class.java])
             }
         }
+        val packages = app.packageManager
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName)
+        val originalEntry = packages.queryIntentActivities(launcherIntent, 0).single().activityInfo.name
+        val originalAlias = ComponentName(app.packageName, originalEntry)
+        val alternateAlias = ComponentName.createRelative(app, if (originalEntry.endsWith(".Launcher_strawberry_dark"))
+            ".Launcher_blueberry_light" else ".Launcher_strawberry_dark")
+        val originalState = packages.getComponentEnabledSetting(originalAlias)
+        val alternateState = packages.getComponentEnabledSetting(alternateAlias)
         onMain { monitor.addLifecycleCallback(callback) }
         try {
             val pendingIntent = requireNotNull(onMain { browser.sessionActivity })
@@ -909,12 +920,20 @@ class AndroidAutoTest {
             until { modelRef.get()?.state?.value?.let { !it.booting && it.screen == com.everyonesoftware.audio.ui.Screen.PLAYER } == true }
             assertEquals(saved, graph.session.value)
             assertFalse(graph.playback.value.playing)
+            val originalActivity = requireNotNull(activityRef.get())
             onMain { modelRef.get().showScreen(com.everyonesoftware.audio.ui.Screen.PLAYLISTS) }
+            // Exercise the already-issued token after a launcher alias is replaced.
+            packages.setComponentEnabledSetting(alternateAlias, COMPONENT_ENABLED_STATE_ENABLED, DONT_KILL_APP)
+            packages.setComponentEnabledSetting(originalAlias, COMPONENT_ENABLED_STATE_DISABLED, DONT_KILL_APP)
+            assertEquals(alternateAlias.className, packages.queryIntentActivities(launcherIntent, 0).single().activityInfo.name)
             pendingIntent.send()
             until { modelRef.get().state.value.screen == com.everyonesoftware.audio.ui.Screen.PLAYER }
+            assertSame(originalActivity, activityRef.get())
             assertEquals(saved, graph.session.value)
             assertFalse(graph.playback.value.playing)
         } finally {
+            packages.setComponentEnabledSetting(originalAlias, originalState, DONT_KILL_APP)
+            packages.setComponentEnabledSetting(alternateAlias, alternateState, DONT_KILL_APP)
             onMain { activityRef.get()?.finish(); monitor.removeLifecycleCallback(callback) }
         }
     }
