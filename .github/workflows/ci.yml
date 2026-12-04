@@ -123,7 +123,9 @@ jobs:
       - name: Run native unit tests and lint
         env:
           COMMIT_COUNT: ${{ steps.version.outputs.count }}
-        run: bash android/gradlew -p android :app:testDebugUnitTest :app:lintDebug "-PaudioCommitCount=$COMMIT_COUNT" --no-daemon
+        run: |
+          node --test android/validation/shared-updates.test.mjs
+          bash android/gradlew -p android :app:testDebugUnitTest :app:lintDebug "-PaudioCommitCount=$COMMIT_COUNT" --no-daemon
       - name: Build and verify signed release APK
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
