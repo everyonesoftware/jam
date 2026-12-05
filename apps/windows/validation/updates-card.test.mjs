@@ -10,7 +10,7 @@ const main = read('MainWindow.cs');
 const controller = read('../Music.Core/WindowsUpdateController.cs');
 
 test('Music mounts the published shared Updates panel without a parallel local status card', () => {
-  assert.match(read('Music.App.csproj'), /<PackageReference Include="EveryoneSoftware\.WindowsCommon" Version="\[0\.1\.13\]"\s*\/>/);
+  assert.match(read('Music.App.csproj'), /<PackageReference Include="EveryoneSoftware\.WindowsCommon" Version="\[0\.1\.15\]"\s*\/>/);
   const shell = read('Shell.xaml');
   assert.match(shell, /<ContentControl x:Name="UpdatesPanelHost" HorizontalContentAlignment="Stretch" IsTabStop="False"\s*\/>/);
   assert.doesNotMatch(shell, /x:Name="(?:VersionText|CheckUpdatesButton|UpdateTitle|UpdateStatus|UpdateOfferedVersion|UpdateProgress|UpdateActions|DownloadUpdateButton|RestartUpdateButton)"/);
@@ -66,6 +66,16 @@ test('every Music update phase maps to its distinct shared phase', () => {
 test('the update card uses shared theme brushes without probing native parents', () => {
   assert.doesNotMatch(panel, /cardBackground:|cardBorder:|SettingsCardBackground|SettingsCardBorder/);
   assert.doesNotMatch(panel, /\.Parent\b/);
+});
+
+test('the shared version badge uses Jam’s accent pair at startup and on live theme changes', () => {
+  const theme = read('MainWindow.Theme.cs');
+  assert.match(main, /updatesPanel = new WindowsUpdatesPanel\([\s\S]*?;\s*InitializeJamTheme\(\);/);
+  assert.match(theme, /jamChoice = JamThemeChoice\.Read\(ThemePreferencePath\);[\s\S]*?UpdateJamTheme\(\);/);
+  assert.match(theme, /jamChoice = choice;\s*UpdateJamTheme\(\);/);
+  assert.match(theme, /if \(!closed && jamSystemTheme == sender\) UpdateJamTheme\(\);/);
+  assert.match(theme, /JamThemeBrushes\.Apply\(jamPalettes\[jamChoice\], highContrast\);\s*if \(!highContrast\) updatesPanel\.UpdateBadgeColors\(\);/);
+  assert.match(panel, /panel\.SetBadgeColors\(JamThemeBrushes\.Fill\.Color, JamThemeBrushes\.OnAccent\.Color\);/);
 });
 
 test('the existing Settings navigation button hosts the shared update indicator', () => {

@@ -73,12 +73,12 @@ public sealed partial class MainWindow : Window
         Title = "Jam";
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(C<Border>("TitleBar"));
-        InitializeJamTheme();
         var installedVersion = Assembly.GetExecutingAssembly().GetName().Version!.ToString(3);
         updatesPanel = new WindowsUpdatesPanel(root, DispatcherQueue, installedVersion, () =>
             TrySavePlayback()
                 ? Task.CompletedTask
                 : Task.FromException(new IOException("Session could not be saved.")));
+        InitializeJamTheme();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1240, 850));
         foreach (var entry in new[] { ("LibraryNav", "library"), ("PlaylistsNav", "playlists"), ("AlbumsNav", "albums"), ("ArtistsNav", "artists"), ("SongsNav", "songs"), ("SettingsNav", "settings") })
         { string target = entry.Item2; C<Button>(entry.Item1).Click += async (_, _) => await NavigateAsync(target); }

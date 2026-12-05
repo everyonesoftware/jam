@@ -47,6 +47,9 @@ internal sealed partial class WindowsUpdatesPanel : IDisposable
 
     internal Task CheckOnStartupAsync() => controller.CheckOnStartupAsync();
 
+    internal void UpdateBadgeColors() =>
+        panel.SetBadgeColors(JamThemeBrushes.Fill.Color, JamThemeBrushes.OnAccent.Color);
+
     private async void CheckRequested(object? sender, EventArgs e) => await controller.CheckAsync();
     private async void DownloadRequested(object? sender, EventArgs e) => await controller.DownloadAsync();
     private async void RestartRequested(object? sender, EventArgs e) => await controller.RestartAsync();

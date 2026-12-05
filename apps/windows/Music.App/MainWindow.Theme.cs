@@ -140,6 +140,7 @@ public sealed partial class MainWindow
     {
         bool highContrast = jamSystemTheme?.HighContrast == true;
         JamThemeBrushes.Apply(jamPalettes[jamChoice], highContrast);
+        if (!highContrast) updatesPanel.UpdateBadgeColors();
         root.RequestedTheme = highContrast ? ElementTheme.Default : jamChoice.Mode == "light" ? ElementTheme.Light : ElementTheme.Dark;
         foreach (var dialog in jamDialogs) dialog.RequestedTheme = root.RequestedTheme;
         UpdateSwatches(highContrast);
