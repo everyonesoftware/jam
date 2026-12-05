@@ -13,7 +13,7 @@ import com.everyonesoftware.audio.playback.output.MediaOutputState
 
 import com.everyonesoftware.audio.updates.UpdateUiState
 
-enum class Screen { WELCOME, CONNECT, LIBRARIES, READY, PLAYLISTS, ALL_PLAYLISTS, ALL_ALBUMS, ALL_ARTISTS, ARTIST, PLAYLIST, SEARCH, ALBUM, PLAYER, SETTINGS, QUEUE, UPDATES, OFFLINE }
+enum class Screen { WELCOME, CONNECT, LIBRARIES, READY, PLAYLISTS, ALL_PLAYLISTS, ALL_ALBUMS, ALL_ARTISTS, ARTIST, PLAYLIST, SEARCH, ALBUM, PLAYER, SETTINGS, QUEUE, OFFLINE }
 
 data class DeviceActionPage(val connection: Connection?, val screen: Screen, val item: String?)
 data class DeviceActionFailure(val page: DeviceActionPage, val message: String)
@@ -94,7 +94,6 @@ data class AudioUiState(
     val selectedOfflineCollection: com.everyonesoftware.audio.data.OfflineCollection? = null,
     val artworkRevision: Long = 0,
     val updates: UpdateUiState = UpdateUiState(),
-    val updatesReturnScreen: Screen = Screen.SETTINGS,
     val settingsReturnScreen: Screen? = null,
     val playlistReturnScreen: Screen = Screen.PLAYLISTS,
     val albumReturnScreen: Screen = Screen.PLAYLISTS,
@@ -162,8 +161,7 @@ fun AudioUiState.withCollectionLayout(kind: CollectionKind, layout: CollectionLa
 /** Browsing navigation never issues playback commands or clears collection state. */
 fun AudioUiState.navigateTo(destination: Screen): AudioUiState {
     val origins = setOf(Screen.PLAYLISTS, Screen.ALL_PLAYLISTS, Screen.ALL_ALBUMS, Screen.ALL_ARTISTS, Screen.SEARCH)
-    val returningToSettings = screen == Screen.LIBRARIES || screen == Screen.OFFLINE ||
-        (screen == Screen.UPDATES && updatesReturnScreen == Screen.SETTINGS)
+    val returningToSettings = screen == Screen.LIBRARIES || screen == Screen.OFFLINE
     return copy(
         screen = destination,
         deviceActionFailure = deviceActionFailure.takeIf { destination == screen },
@@ -172,7 +170,6 @@ fun AudioUiState.navigateTo(destination: Screen): AudioUiState {
         playlistDeletionFocus = playlistDeletionFocus.takeIf { destination == screen },
         playlistNotice = playlistNotice.takeIf { destination == screen },
         settingsReturnScreen = if (destination == Screen.SETTINGS && screen != Screen.SETTINGS && !returningToSettings) screen else settingsReturnScreen,
-        updatesReturnScreen = if (destination == Screen.UPDATES && screen != Screen.UPDATES) screen else updatesReturnScreen,
         playlistReturnScreen = if (destination == Screen.PLAYLIST && screen in origins) screen else playlistReturnScreen,
         albumReturnScreen = if (destination == Screen.ALBUM && (screen in origins || screen == Screen.ARTIST)) screen else albumReturnScreen,
         artistReturnScreen = if (destination == Screen.ARTIST && screen in origins) screen else artistReturnScreen,
@@ -185,7 +182,6 @@ val AudioUiState.backDestination: Screen
         Screen.ALBUM -> albumReturnScreen
         Screen.ARTIST -> artistReturnScreen
         Screen.SETTINGS -> settingsReturnScreen ?: if (connection != null) Screen.PLAYLISTS else Screen.WELCOME
-        Screen.UPDATES -> updatesReturnScreen
         Screen.QUEUE -> Screen.PLAYER
         Screen.OFFLINE -> if (selectedOfflineCollection != null) Screen.OFFLINE else Screen.SETTINGS
         Screen.ALL_PLAYLISTS, Screen.ALL_ALBUMS, Screen.ALL_ARTISTS, Screen.PLAYER -> Screen.PLAYLISTS

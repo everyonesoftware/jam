@@ -25,6 +25,8 @@ test('platform ownership includes shared inputs, branding dependencies and valid
     [['tests/selective-builds.test.mjs'], []],
     [['tests/ci-workflow.test.mjs'], []],
     [['tests/helpers/workflow.mjs'], ['windows']],
+    [['tests/settings-order.test.mjs'], ['web']],
+    [['tests/android-branding.test.mjs'], ['android']],
     [['scripts/selective-builds.mjs', 'tests/selective-builds.test.mjs', 'tests/ci-workflow.test.mjs', 'tests/helpers/workflow.mjs', 'apps/windows/Music.App/MainWindow.Theme.cs'], ['windows']],
     [['.github/workflows/android-release.yml'], ['android']],
     [['scripts/ensure-windows-main-release.mjs'], ['windows']],

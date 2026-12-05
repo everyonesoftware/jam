@@ -598,16 +598,21 @@ class AudioScreensTest {
         compose.runOnIdle { assertEquals(listOf(Screen.PLAYLISTS), actions.screens) }
     }
 
-    @Test fun everyPageHasASettingsGearAndNoBottomTabs() {
+    @Test fun everyOtherPageHasASettingsGearAndNoPageHasBottomTabs() {
         val state = mutableStateOf(playerState())
         compose.setContent { AudioTheme { AudioApp(state.value, actions, artworkUrl = { null }) } }
         for (screen in Screen.entries) {
             compose.runOnIdle { state.value = state.value.copy(screen = screen) }
-            compose.onNodeWithTag("settings-gear").assertIsDisplayed().performClick()
+            if (screen == Screen.SETTINGS) {
+                compose.onNodeWithTag("settings-gear").assertDoesNotExist()
+                compose.onNodeWithTag("updates-check").assertIsDisplayed()
+            } else {
+                compose.onNodeWithTag("settings-gear").assertIsDisplayed().performClick()
+            }
             compose.onNodeWithTag("bottom-navigation").assertDoesNotExist()
             compose.onNodeWithTag("settings-update-dot", useUnmergedTree = true).assertDoesNotExist()
         }
-        compose.runOnIdle { assertTrue(actions.screens.all { it == Screen.SETTINGS }) }
+        compose.runOnIdle { assertEquals(List(Screen.entries.size - 1) { Screen.SETTINGS }, actions.screens) }
     }
 
     @Test fun savedMusicSettingsIsVisibleInItsTopRowWithoutScrolling() {

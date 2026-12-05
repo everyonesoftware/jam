@@ -106,7 +106,7 @@ class ThemeFlowTest {
         return pixels.toList()
     }
 
-    @Test fun changesApplyImmediatelyAcrossSettingsUpdatesAndWelcome() {
+    @Test fun changesApplyImmediatelyToSettingsWithInlineUpdatesAndWelcome() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val preferences = instrumentation.targetContext.getSharedPreferences("jam_theme", 0)
         val arguments = InstrumentationRegistry.getArguments()
@@ -133,11 +133,9 @@ class ThemeFlowTest {
             assertBackground(Color(0xFFEAF0FF))
             assertSystemBars(activity, light = true)
 
-            compose.onNodeWithTag("settings-updates").performScrollTo().performClick()
-            compose.onNodeWithTag("updates-check").assertIsDisplayed()
+            compose.onNodeWithTag("updates-check").performScrollTo().assertIsDisplayed()
             assertBackground(Color(0xFFEAF0FF))
-            compose.onNodeWithContentDescription("Back").performClick()
-            choice("Blueberry").assertIsSelected()
+            choice("Blueberry").performScrollTo().assertIsSelected()
             choice("Light").assertIsSelected()
             compose.onNodeWithContentDescription("Back").performClick()
             compose.onNodeWithTag("welcome-logo").assertIsDisplayed()
@@ -154,8 +152,8 @@ class ThemeFlowTest {
     private fun verifyReopenedTheme() {
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
             openSettings()
-            choice("Blueberry").assertIsSelected()
-            choice("Light").assertIsSelected()
+            choice("Blueberry").performScrollTo().assertIsSelected()
+            choice("Light").performScrollTo().assertIsSelected()
             assertBackground(Color(0xFFEAF0FF))
             assertSystemBars(activity, light = true)
         }

@@ -14,16 +14,15 @@ class OfflineUiContractTest {
         }
     }
 
-    @Test fun `saved detail then Updates preserve the original Settings origin`() {
+    @Test fun `saved detail round trip preserves the original Settings origin`() {
         var state = AudioUiState(screen = Screen.ALL_ALBUMS).navigateTo(Screen.SETTINGS).navigateTo(Screen.OFFLINE)
             .copy(selectedOfflineCollection = com.everyonesoftware.audio.data.OfflineCollection("album", "a", "Saved", songs = emptyList()))
         assertEquals(Screen.OFFLINE, state.backDestination)
         // showScreen(OFFLINE) clears the selected detail before applying navigateTo.
         state = state.copy(selectedOfflineCollection = null).navigateTo(state.backDestination)
         assertEquals(Screen.OFFLINE, state.screen)
-        state = state.navigateTo(state.backDestination).navigateTo(Screen.UPDATES)
-        assertEquals(Screen.SETTINGS, state.backDestination)
         state = state.navigateTo(state.backDestination)
+        assertEquals(Screen.SETTINGS, state.screen)
         assertEquals(Screen.ALL_ALBUMS, state.backDestination)
         assertEquals(Screen.ALL_ALBUMS, state.navigateTo(state.backDestination).screen)
     }

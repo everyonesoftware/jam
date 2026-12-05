@@ -8,20 +8,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CollectionBrowsingTest {
-    @Test fun systemBackRoutesPreservePlayerQueueUpdatesAndDisconnectedHome() {
+    @Test fun systemBackRoutesPreservePlayerQueueAndDisconnectedHome() {
         assertEquals(Screen.PLAYLISTS, AudioUiState(screen = Screen.PLAYER).backDestination)
         assertEquals(Screen.PLAYER, AudioUiState(screen = Screen.QUEUE).backDestination)
-        assertEquals(Screen.ALL_ALBUMS, AudioUiState(screen = Screen.UPDATES, updatesReturnScreen = Screen.ALL_ALBUMS).backDestination)
         assertEquals(Screen.WELCOME, AudioUiState(screen = Screen.SETTINGS).backDestination)
         assertEquals(Screen.WELCOME, AudioUiState(screen = Screen.SEARCH).backDestination)
-    }
-
-    @Test fun returningFromUpdatesDoesNotReplaceTheSettingsOriginWithUpdates() {
-        val settings = AudioUiState(screen = Screen.ALL_ALBUMS).navigateTo(Screen.SETTINGS)
-        val updates = settings.navigateTo(Screen.UPDATES)
-        val returned = updates.navigateTo(updates.backDestination)
-        assertEquals(Screen.SETTINGS, returned.screen)
-        assertEquals(Screen.ALL_ALBUMS, returned.backDestination)
     }
 
     @Test fun layoutDefaultsToGridAndEachCollectionChangesIndependently() {

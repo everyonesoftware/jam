@@ -113,13 +113,12 @@ fun AudioApp(state: AudioUiState, actions: AudioUiActions, artworkUrl: (String?)
                         Screen.SEARCH -> Search(state, actions, artworkUrl)
                         Screen.ALBUM -> AlbumDetails(state, actions, artworkUrl)
                         Screen.PLAYER -> Player(state, actions, artworkUrl)
-                        Screen.SETTINGS -> Settings(state, actions, home)
+                        Screen.SETTINGS -> Settings(state, actions)
                         Screen.QUEUE -> Queue(state, actions, artworkUrl)
-                        Screen.UPDATES -> Updates(state, actions)
                         Screen.OFFLINE -> OfflineSongs(state, actions, artworkUrl)
                     }
                 }
-                if (state.session?.queue?.getOrNull(state.session.index) != null && state.screen in listOf(Screen.SETTINGS, Screen.PLAYLISTS, Screen.ALL_PLAYLISTS, Screen.ALL_ALBUMS, Screen.ALL_ARTISTS, Screen.ARTIST, Screen.PLAYLIST, Screen.SEARCH, Screen.ALBUM, Screen.QUEUE, Screen.UPDATES, Screen.OFFLINE)) {
+                if (state.session?.queue?.getOrNull(state.session.index) != null && state.screen in listOf(Screen.SETTINGS, Screen.PLAYLISTS, Screen.ALL_PLAYLISTS, Screen.ALL_ALBUMS, Screen.ALL_ARTISTS, Screen.ARTIST, Screen.PLAYLIST, Screen.SEARCH, Screen.ALBUM, Screen.QUEUE, Screen.OFFLINE)) {
                     MiniPlayer(state, actions, artworkUrl)
                 }
                 if (state.playlistNotice != null) SnackbarHost(playlistSnackbar, Modifier.fillMaxWidth())
@@ -181,6 +180,7 @@ private fun Header(
     eyebrow: String = "",
     headingFocus: Long? = null,
     beforeSettings: (@Composable () -> Unit)? = null,
+    showSettings: Boolean = true,
     back: (() -> Unit)? = null,
 ) {
     val requester = remember { FocusRequester() }
@@ -193,7 +193,7 @@ private fun Header(
                 modifier = Modifier.semantics { heading() }.then(if (headingFocus != null) Modifier.focusRequester(requester).focusable() else Modifier))
         }
         beforeSettings?.invoke()
-        SettingsGear()
+        if (showSettings) SettingsGear()
     }
 }
 
@@ -927,21 +927,14 @@ private fun RatingDialog(title: String, artist: String, confirmed: Int, busy: Bo
 }
 
 @Composable
-private fun Settings(state: AudioUiState, actions: AudioUiActions, home: Screen) {
+private fun Settings(state: AudioUiState, actions: AudioUiActions) {
     val context = LocalContext.current
     var browserError by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
-        Header("Settings", back = { actions.showScreen(state.backDestination) })
+        Header("Settings", showSettings = false, back = { actions.showScreen(state.backDestination) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Surface(Modifier.fillMaxWidth().testTag("settings-updates").clickable { actions.showScreen(Screen.UPDATES) }, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Updates", style = MaterialTheme.typography.titleMedium)
-                        Hint(if (state.updates.release != null) "A new version is available" else "Jam ${state.updates.installedVersion}")
-                    }
-                    Icon(Icons.Default.ChevronRight, null)
-                }
-            }
+            SettingsUpdates(state, actions)
+            HorizontalDivider()
             ThemeSettings()
             HorizontalDivider()
             Text("Connection", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)

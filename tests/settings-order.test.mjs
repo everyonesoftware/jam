@@ -12,9 +12,9 @@ test('Windows Settings puts Theme between Updates and connection sections', () =
 test('Android Settings puts Theme between Updates and connection and storage controls', () => {
   const source = readFileSync(new URL('../android/app/src/main/java/com/everyonesoftware/audio/ui/AudioScreens.kt', import.meta.url), 'utf8');
   const settings = source.split('private fun Settings(')[1].split('private fun Queue(')[0];
-  const updates = settings.indexOf('testTag("settings-updates")');
+  const updates = settings.indexOf('SettingsUpdates(state, actions)');
   assert.ok(updates >= 0);
-  assert.equal(settings.match(/testTag\("settings-updates"\)/g).length, 1);
+  assert.equal(settings.match(/SettingsUpdates\(state, actions\)/g).length, 1);
   const theme = settings.indexOf('ThemeSettings(');
   assert.ok(updates < theme);
   assert.ok(theme < settings.indexOf('Hint("Connections on this device.'));

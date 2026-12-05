@@ -228,9 +228,6 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
 
     override fun showScreen(screen: Screen) {
         if (screen == Screen.OFFLINE) current.update { it.copy(selectedOfflineCollection = null) }
-        if (screen == Screen.UPDATES && current.value.screen != Screen.UPDATES) {
-            current.update { it.copy(updatesReturnScreen = it.screen) }
-        }
         if (current.value.screen == Screen.CONNECT && screen != Screen.CONNECT) {
             ++generation; operation?.cancel()
             current.update { it.copy(loading = false) }

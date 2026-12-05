@@ -25,12 +25,14 @@ export function affectedComponents(paths) {
     if (['scripts/selective-builds.mjs', 'tests/selective-builds.test.mjs', 'tests/ci-workflow.test.mjs'].includes(path)) continue;
     // The workflow reader also feeds the Windows-only contract tests.
     if (path === 'tests/helpers/workflow.mjs') { add('windows'); continue; }
+    if (path === 'tests/settings-order.test.mjs') { add('web'); continue; }
     if (path.startsWith('android/')) {
       add('android');
       // Windows branding tests regenerate these icons from Android's source artwork.
       if (/^android\/app\/src\/main\/res\/(?:drawable\/ic_audio(?:_foreground)?\.xml|values\/icon_colors\.xml)$/.test(path)) add('windows');
       continue;
     }
+    if (path === 'tests/android-branding.test.mjs') { add('android'); continue; }
     if (path.startsWith('apps/windows/') || /^scripts\/(?:.*windows.*|generate-windows-icons)\.(?:mjs|py|ps1)$/.test(path) || /^tests\/(?:windows-.*\.test\.mjs|ensure-windows-main-release\.test\.mjs|test_windows_.*\.py)$/.test(path) || /^\.github\/workflows\/windows-.*\.yml$/.test(path)) { add('windows'); continue; }
     if (/^scripts\/(?:android-release|test-android-.*)\.py$/.test(path) || /^tests\/test_android_.*\.py$/.test(path) || path === '.github/workflows/android-release.yml') { add('android'); continue; }
     if (path.startsWith('mockups/') || ['package.json', 'package-lock.json', '.github/workflows/web-build.yml'].includes(path) || /^scripts\/(?:build-(?:onboarding|phone-size|readable)|serve)\.mjs$/.test(path) || /^scripts\/(?:v3-contact-sheet|v5-comparison)\.py$/.test(path) || /^tests\/(?:android-auto|artists-mockup|bottom-chrome|first-install|media-output-mockup|mockups|now-playing-options|phone-size|playlist-workflow|queue-shuffle|readable-player|windows-native(?:-v[23])?)\.mjs$/.test(path)) { add('web'); continue; }

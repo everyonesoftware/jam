@@ -60,7 +60,7 @@ class UpdateScreensTest {
         } finally { image.recycle() }
     }
     private val session = ListeningSession("test-server", "test-playlist", "Test playlist", listOf(Song("test-song", "Test song", "Test artist")))
-    private fun state(screen: Screen = Screen.UPDATES, updates: UpdateUiState = UpdateUiState()) = AudioUiState(
+    private fun state(screen: Screen = Screen.SETTINGS, updates: UpdateUiState = UpdateUiState()) = AudioUiState(
         booting = false, screen = screen,
         connection = Connection("test-server", "Test server", "https://example.invalid", "test-user"),
         session = session, updates = updates,
@@ -124,17 +124,22 @@ class UpdateScreensTest {
         compose.onNodeWithTag("storage-clear").performScrollTo().assertIsEnabled()
     }
 
-    @Test fun settingsEntryPreservesConnectionAndLibraryControls() {
-        render(state(Screen.SETTINGS))
-        compose.onNodeWithText("Add another server").assertExists()
-        compose.onNodeWithText("Choose libraries").assertExists()
-        compose.onNodeWithTag("settings-updates").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(listOf(Screen.UPDATES), actions.screens) }
+    @Test fun settingsShowsInlineUpdateCheckWithoutNavigatingAwayFromOtherControls() {
+        render(state(updates = UpdateUiState(installedVersion = "0.1.41")))
+        compose.onNodeWithText("Settings").assertIsDisplayed()
+        compose.onNodeWithText("Current Version: 0.1.41").assertIsDisplayed()
+        compose.onAllNodesWithTag("updates-check").assertCountEquals(1)
+        compose.onNodeWithTag("updates-check").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("settings-updates").assertDoesNotExist()
+        compose.onNodeWithText("Add another server").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Choose libraries").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("updates-check").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertEquals(emptyList<Screen>(), actions.screens); assertEquals(1, actions.checks) }
     }
 
     @Test fun settingsDefaultsToDarkStrawberryWithThemeBetweenUpdatesAndConnection() {
         render(state(Screen.SETTINGS))
-        val updates = compose.onNodeWithTag("settings-updates").fetchSemanticsNode().boundsInRoot
+        val updates = compose.onNodeWithTag("settings-updates-panel").fetchSemanticsNode().boundsInRoot
         val theme = compose.onNodeWithText("Theme").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         org.junit.Assert.assertTrue(updates.bottom <= theme.top)
         compose.onNodeWithText("Dark").performScrollTo().assertIsSelected()
@@ -166,7 +171,7 @@ class UpdateScreensTest {
         compose.onNodeWithTag("updates-source").assertDoesNotExist()
         compose.onNodeWithText("Checks contact GitHub", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("Back").assertIsDisplayed()
-        compose.onNodeWithTag("settings-gear").assertIsDisplayed()
+        compose.onNodeWithText("Settings").assertIsDisplayed()
         compose.onNodeWithTag("mini-player").assertIsDisplayed()
         if (InstrumentationRegistry.getArguments().getString("captureUpdates") == "true") {
             compose.waitForIdle()
@@ -522,7 +527,7 @@ class UpdateScreensTest {
             compose.onNodeWithTag("mini-player").assertIsDisplayed()
             compose.onNodeWithTag("updates-changelog").performScrollTo().performClick()
             compose.onNodeWithContentDescription("Back").assertIsDisplayed()
-            compose.onNodeWithTag("settings-gear").assertIsDisplayed()
+            compose.onNodeWithText("Settings").assertIsDisplayed()
         }
     }
 
@@ -571,9 +576,9 @@ class UpdateScreensTest {
         compose.runOnIdle { assertEquals(1, actions.installs) }
     }
 
-    @Test fun updatesPreservesFullWidthMiniPlayerAndReturnsToCaller() {
-        render(state().copy(updatesReturnScreen = Screen.PLAYER))
-        compose.onNodeWithTag("settings-gear").assertIsDisplayed()
+    @Test fun settingsPreservesFullWidthMiniPlayerAndReturnsToCaller() {
+        render(state(Screen.PLAYER).navigateTo(Screen.SETTINGS))
+        compose.onNodeWithTag("updates-check").assertIsDisplayed()
         val mini = compose.onNodeWithTag("mini-player").fetchSemanticsNode().boundsInRoot
         compose.onNodeWithTag("bottom-navigation").assertDoesNotExist()
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
@@ -593,7 +598,7 @@ class UpdateScreensTest {
     }
 
     @Test fun hardwareBackReturnsToTheOriginatingScreen() {
-        render(state().copy(updatesReturnScreen = Screen.PLAYLISTS))
+        render(state(Screen.PLAYLISTS).navigateTo(Screen.SETTINGS))
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         compose.runOnIdle { assertEquals(listOf(Screen.PLAYLISTS), actions.screens) }
     }
@@ -613,11 +618,13 @@ class UpdateScreensTest {
         compose.runOnIdle { assertEquals(1, actions.checks); assertEquals(0, actions.downloads); assertEquals(0, actions.installs) }
     }
 
-    @Test fun updatesWithoutAQueueHasNoSecondPlayerAndStillHasSettings() {
+    @Test fun settingsWithoutAnAccountStillShowsUpdatesAndBackButNoPlayer() {
         render(state().copy(session = null, connection = null))
         compose.onNodeWithTag("mini-player").assertDoesNotExist()
         compose.onNodeWithTag("player-toggle").assertDoesNotExist()
-        compose.onNodeWithTag("settings-gear").assertIsDisplayed()
+        compose.onNodeWithTag("updates-check").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.runOnIdle { assertEquals(listOf(Screen.WELCOME), actions.screens) }
     }
 
     private class RecordingActions : AudioUiActions {
