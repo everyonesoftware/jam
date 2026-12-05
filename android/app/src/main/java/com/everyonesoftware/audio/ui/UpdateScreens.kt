@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.everyonesoftware.audio.updates.ChangelogStage
+import com.everyonesoftware.audio.updates.JAM_RELEASE_WEB_URL
 import com.everyonesoftware.audio.updates.UpdateStage
 import com.everyonesoftware.audio.updates.UpdateUiState
 import net.everyonesoftware.android.updates.UpdatePanelChangelog
@@ -83,7 +84,7 @@ private fun UpdateUiState.toPanelState(offer: UpdatePanelOffer?): UpdatePanelSta
 
 private fun UpdateUiState.toPanelOffer(): UpdatePanelOffer? =
     release?.let { release ->
-        val repository = "https://github.com/everyonesoftware/music"
+        val repository = JAM_RELEASE_WEB_URL
         UpdatePanelOffer(
             identity = "${release.count}:${release.sha256}:${release.sourceSha}:${release.downloadUrl}",
             label = "Jam ${release.version}",

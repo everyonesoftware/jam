@@ -11,7 +11,7 @@ class UpdateChangelogClientTest {
     private val middle = "d".repeat(40)
     private val to = "b".repeat(40)
     private val hash = "c".repeat(64)
-    private fun base(count: Int) = "https://github.com/everyonesoftware/music/releases/download/v0.1.$count/"
+    private fun base(count: Int) = "https://github.com/everyonesoftware/jam/releases/download/v0.1.$count/"
     private fun index(count: Int = 42) = """{"schema":1,"android":"v0.1.$count","windows":"v0.1.900"}"""
     private fun publication(count: Int = 42) = """{"tag_name":"v0.1.$count","draft":false,"prerelease":false,"published_at":"2026-01-01","body":"Current downloads | APK | stale notes","assets":[{"name":"release.json","browser_download_url":"${base(count)}release.json"},{"name":"Music-0.1.$count.apk","browser_download_url":"${base(count)}Music-0.1.$count.apk","size":18}]}"""
     private fun manifest(history: String, count: Int = 42) = """{"count":$count,"version":"0.1.$count","tag":"v0.1.$count","sha":"$to","apk":"Music-0.1.$count.apk","bytes":18,"sha256":"$hash","changelog":$history}"""

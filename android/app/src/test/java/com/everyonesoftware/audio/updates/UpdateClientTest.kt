@@ -13,10 +13,10 @@ import org.junit.Test
 class UpdateClientTest {
     private val payload = "signed apk fixture".toByteArray()
     private val hash = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
-    private val base = "https://github.com/everyonesoftware/music/releases/download/v0.1.42/"
+    private val base = "https://github.com/everyonesoftware/jam/releases/download/v0.1.42/"
     private fun manifest() = """{"count":42,"version":"0.1.42","tag":"v0.1.42","sha":"${"a".repeat(40)}","apk":"Music-0.1.42.apk","bytes":${payload.size},"sha256":"$hash"}"""
-    private val tagPath = "/repos/everyonesoftware/music/releases/tags/v0.1.42"
-    private val indexPath = "/everyonesoftware/music/releases/latest/download/latest-versions.json"
+    private val tagPath = "/repos/everyonesoftware/jam/releases/tags/v0.1.42"
+    private val indexPath = "/everyonesoftware/jam/releases/latest/download/latest-versions.json"
     private fun index() = """{"schema":1,"android":"v0.1.42","windows":"v0.1.80"}"""
     private fun metadata(draft: Boolean = false, prerelease: Boolean = false) = """{"tag_name":"v0.1.42","draft":$draft,"prerelease":$prerelease,"published_at":"2026-01-01T00:00:00Z","body":"Release notes","assets":[{"name":"release.json","browser_download_url":"${base}release.json"},{"name":"Music-0.1.42.apk","browser_download_url":"${base}Music-0.1.42.apk","size":${payload.size}}]}"""
     private fun client(server: MockWebServer) = UpdateClient(UpdateTestConfig(server.url("/")))
@@ -79,23 +79,24 @@ class UpdateClientTest {
             assertEquals(listOf(
                 indexPath,
                 tagPath,
-                "/everyonesoftware/music/releases/download/v0.1.42/release.json",
+                "/everyonesoftware/jam/releases/download/v0.1.42/release.json",
             ), List(3) { server.takeRequest(1, TimeUnit.SECONDS)?.path })
             assertEquals(3, server.requestCount)
         }
     }
 
-    @Test fun followsLatestRedirectThroughCanonicalIndexAssetToCdn() = runBlocking<Unit> {
+    @Test fun followsJamLatestRedirectThroughCanonicalIndexAssetToCdn() = runBlocking<Unit> {
         MockWebServer().use { server ->
             // The release that carries the index need not carry the current Android APK.
-            server.enqueue(redirect("/everyonesoftware/music/releases/download/v0.1.80/latest-versions.json"))
+            server.enqueue(redirect("/everyonesoftware/jam/releases/download/v0.1.80/latest-versions.json"))
             server.enqueue(redirect("https://release-assets.githubusercontent.com/index-fixture?sig=example"))
             server.enqueue(response(index()))
             server.enqueue(response(metadata()))
             server.enqueue(response(manifest()))
             assertEquals(42, client(server).latest(1)!!.count)
-            assertEquals(listOf(indexPath, "/everyonesoftware/music/releases/download/v0.1.80/latest-versions.json",
-                "/index-fixture?sig=example", tagPath, "/everyonesoftware/music/releases/download/v0.1.42/release.json"),
+            assertEquals(listOf(indexPath,
+                "/everyonesoftware/jam/releases/download/v0.1.80/latest-versions.json", "/index-fixture?sig=example",
+                tagPath, "/everyonesoftware/jam/releases/download/v0.1.42/release.json"),
                 List(5) { server.takeRequest(1, TimeUnit.SECONDS)?.path })
             assertEquals(5, server.requestCount)
         }
@@ -227,7 +228,7 @@ class UpdateClientTest {
         MockWebServer().use { server ->
             val found = release(server)
             assertEquals(UpdateRelease(42, "0.1.42", "Music-0.1.42.apk", payload.size.toLong(), hash, "${base}Music-0.1.42.apk", sourceSha = "a".repeat(40)), found)
-            for (path in listOf(indexPath, tagPath, "/everyonesoftware/music/releases/download/v0.1.42/release.json")) {
+            for (path in listOf(indexPath, tagPath, "/everyonesoftware/jam/releases/download/v0.1.42/release.json")) {
                 val request = requireNotNull(server.takeRequest(1, TimeUnit.SECONDS))
                 assertEquals(path, request.path)
                 assertNull(request.getHeader("Authorization")); assertNull(request.getHeader("Cookie"))
@@ -285,8 +286,9 @@ class UpdateClientTest {
         MockWebServer().use { server ->
             val invalid = listOf(
                 metadata().replace(base, "https://evil.invalid/"),
-                metadata().replace(base, base.replace("everyonesoftware/music", "someone/music")),
-                metadata().replace(base, base.replace("everyonesoftware/music", "everyonesoftware/audio")),
+                metadata().replace(base, base.replace("everyonesoftware/jam", "someone/jam")),
+                metadata().replace(base, base.replace("everyonesoftware/jam", "everyonesoftware/music")),
+                metadata().replace(base, base.replace("everyonesoftware/jam", "everyonesoftware/audio")),
                 metadata().replace(base, base.replace("https:", "http:")),
                 metadata().replace("${base}release.json", "${base}release.json?token=secret"),
                 metadata().replace("\"name\":\"release.json\"", "\"name\":\"../release.json\""))
@@ -342,11 +344,12 @@ class UpdateClientTest {
         }
     }
     @Test fun indexRedirectRequiresCanonicalAssetThenOnlyAllowlistedCdn() = runBlocking<Unit> {
-        val path = "/everyonesoftware/music/releases/download/v0.1.80/latest-versions.json"
+        val path = "/everyonesoftware/jam/releases/download/v0.1.80/latest-versions.json"
         MockWebServer().use { server ->
             val invalid = listOf("https://evil.invalid$path", "https://github.com.evil.invalid$path",
                 "http://github.com$path", "https://user:secret@github.com$path", "https://github.com:8443$path",
                 "$path?query=private", "$path#fragment", path.replace("everyonesoftware", "someone"),
+                path.replace("everyonesoftware/jam", "everyonesoftware/music"),
                 path.replace("v0.1.80", "v0.1.080"), path.replace("latest-versions.json", "release.json"),
                 "https://release-assets.githubusercontent.com/cdn-not-yet")
             for (location in invalid) {

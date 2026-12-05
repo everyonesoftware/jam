@@ -250,7 +250,7 @@ class UpdateScreensTest {
         range.assertTextEquals("aaaaaaa…bbbbbbb").assertHasClickAction()
             .performScrollTo().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
             .performTouchInput { click() }
-        compose.runOnIdle { assertEquals(listOf("https://github.com/everyonesoftware/music/compare/${changelog.fromSha}...${changelog.toSha}"), opened) }
+        compose.runOnIdle { assertEquals(listOf("https://github.com/everyonesoftware/jam/compare/${changelog.fromSha}...${changelog.toSha}"), opened) }
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
         changelog.commits.forEach { commit ->
             val link = compose.onNodeWithText(commit.sha.take(7))
@@ -261,8 +261,8 @@ class UpdateScreensTest {
             compose.onNodeWithText(commit.subject).assertExists()
         }
         compose.runOnIdle {
-            assertEquals(listOf("https://github.com/everyonesoftware/music/compare/${changelog.fromSha}...${changelog.toSha}") +
-                changelog.commits.map { "https://github.com/everyonesoftware/music/commit/${it.sha}" }, opened)
+            assertEquals(listOf("https://github.com/everyonesoftware/jam/compare/${changelog.fromSha}...${changelog.toSha}") +
+                changelog.commits.map { "https://github.com/everyonesoftware/jam/commit/${it.sha}" }, opened)
             assertEquals(0, actions.changelogRetries)
             assertEquals(0, actions.downloads)
             assertEquals(0, actions.checks)
@@ -289,8 +289,8 @@ class UpdateScreensTest {
         compose.onNodeWithTag("updates-changelog").performClick()
         compose.onNodeWithTag("updates-commit-details").performScrollTo().performClick()
         val targets = listOf(
-            "https://github.com/everyonesoftware/music/compare/${changelog.fromSha}...${changelog.toSha}",
-            "https://github.com/everyonesoftware/music/commit/${changelog.commits.first().sha}",
+            "https://github.com/everyonesoftware/jam/compare/${changelog.fromSha}...${changelog.toSha}",
+            "https://github.com/everyonesoftware/jam/commit/${changelog.commits.first().sha}",
         )
         val links = listOf(compose.onNodeWithTag("updates-source-range"),
             compose.onNodeWithText(changelog.commits.first().sha.take(7)))

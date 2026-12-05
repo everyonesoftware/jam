@@ -82,7 +82,7 @@ class UpdateManager(context: Context, scope: CoroutineScope, private val client:
             require(release.apk == "Music-${release.version}.apk" && release.bytes in 1..157_286_400L)
             require(Regex("[0-9a-f]{64}").matches(release.sha256))
             require(release.sourceSha.isEmpty() || Regex("[0-9a-f]{40}").matches(release.sourceSha))
-            require(release.downloadUrl == "https://github.com/everyonesoftware/music/releases/download/v${release.version}/${release.apk}")
+            require(release.downloadUrl == jamReleaseAssetPrefix(release.count) + release.apk)
             release
         }
     } catch (_: Exception) { null }

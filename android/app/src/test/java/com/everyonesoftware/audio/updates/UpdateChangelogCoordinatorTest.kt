@@ -17,7 +17,7 @@ class UpdateChangelogCoordinatorTest {
     private val to = "b".repeat(40)
     private val embedded = Json.parseToJsonElement("""{"schema":1,"platform":"android","head":{"version":"0.1.101","sha":"$to"},"releases":[{"version":"0.1.100","sha":"$from","commits":[]},{"version":"0.1.101","sha":"$to","commits":[{"sha":"$to","subject":"feat: Improve playback","kind":"improvement","text":"Improve playback"}]}]}""").jsonObject
     private val release = UpdateRelease(101, "0.1.101", "Music-0.1.101.apk", 3, "a".repeat(64),
-        "https://github.com/everyonesoftware/music/releases/download/v0.1.101/Music-0.1.101.apk", sourceSha = to, changelog = embedded)
+        "https://github.com/everyonesoftware/jam/releases/download/v0.1.101/Music-0.1.101.apk", sourceSha = to, changelog = embedded)
 
     @Test fun restorationRebuildsLocalRangeImmediatelyAndDiscardsStaleTransientHistory() = runTest {
         for (target in listOf(release, release.copy(changelog = null))) {

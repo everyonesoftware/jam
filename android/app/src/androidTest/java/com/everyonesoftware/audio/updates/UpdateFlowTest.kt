@@ -460,8 +460,8 @@ class UpdateFlowTest {
 
     private val snapshot = PlaybackSnapshot(playing = true, positionMs = 34_567L, durationMs = 180_000L)
     private companion object {
-        const val INDEX_PATH = "/everyonesoftware/music/releases/latest/download/latest-versions.json"
-        const val TAG_API_PREFIX = "/repos/everyonesoftware/music/releases/tags"
-        const val ASSET_PATH = "/everyonesoftware/music/releases/download"
+        const val INDEX_PATH = "/everyonesoftware/jam/releases/latest/download/latest-versions.json"
+        const val TAG_API_PREFIX = "/repos/everyonesoftware/jam/releases/tags"
+        const val ASSET_PATH = "/everyonesoftware/jam/releases/download"
     }
 }

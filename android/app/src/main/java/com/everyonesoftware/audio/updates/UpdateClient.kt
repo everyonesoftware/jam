@@ -36,6 +36,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 
+private const val JAM_RELEASE_REPOSITORY = "everyonesoftware/jam"
+internal const val JAM_RELEASE_WEB_URL = "https://github.com/$JAM_RELEASE_REPOSITORY"
+private const val ASSET_PATH_PREFIX = "/$JAM_RELEASE_REPOSITORY/releases/download/"
+internal fun jamReleaseAssetPrefix(count: Int) = "https://github.com${ASSET_PATH_PREFIX}v0.1.$count/"
+
 /** Validated release metadata. Download revalidates this public value before trusting it. */
 data class UpdateRelease(
     val count: Int,
@@ -100,7 +105,7 @@ class UpdateClient private constructor(private val testConfig: UpdateTestConfig?
     }
 
     private suspend fun loadPublication(published: PublishedRelease, count: Int): UpdateRelease {
-        val prefix = assetPrefix(count)
+        val prefix = jamReleaseAssetPrefix(count)
         val manifestAsset = published.assets.single { it.name == "release.json" }
         check(manifestAsset.url == prefix + "release.json")
         val apkName = "Music-0.1.$count.apk"
@@ -181,7 +186,7 @@ class UpdateClient private constructor(private val testConfig: UpdateTestConfig?
         check(release.apk == "Music-${release.version}.apk")
         check(release.bytes in 1..MAX_APK_BYTES)
         check(Regex("[0-9a-f]{64}").matches(release.sha256))
-        check(release.downloadUrl == assetPrefix(release.count) + release.apk)
+        check(release.downloadUrl == jamReleaseAssetPrefix(release.count) + release.apk)
     }
 
     private fun tagCount(tag: String, maximum: Int = MAX_ANDROID_VERSION_CODE): Int {
@@ -370,9 +375,8 @@ class UpdateClient private constructor(private val testConfig: UpdateTestConfig?
 
     private companion object {
         const val INDEX_NAME = "latest-versions.json"
-        const val INDEX_URL = "https://github.com/everyonesoftware/music/releases/latest/download/$INDEX_NAME"
-        const val TAG_API_PREFIX = "https://api.github.com/repos/everyonesoftware/music/releases/tags/"
-        const val ASSET_PATH_PREFIX = "/everyonesoftware/music/releases/download/"
+        const val INDEX_URL = "$JAM_RELEASE_WEB_URL/releases/latest/download/$INDEX_NAME"
+        const val TAG_API_PREFIX = "https://api.github.com/repos/$JAM_RELEASE_REPOSITORY/releases/tags/"
         const val MAX_ANDROID_VERSION_CODE = 2_100_000_000
         const val MAX_WINDOWS_VERSION_CODE = 65_534
         const val MAX_INDEX_JSON = 16 * 1024
@@ -383,6 +387,5 @@ class UpdateClient private constructor(private val testConfig: UpdateTestConfig?
         val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
         val CDN_HOSTS = setOf("release-assets.githubusercontent.com", "objects.githubusercontent.com")
         val ASSET_PATH = Regex("${ASSET_PATH_PREFIX}v0\\.1\\.[1-9][0-9]{0,9}/(?:release\\.json|Music-0\\.1\\.[1-9][0-9]{0,9}\\.apk)")
-        fun assetPrefix(count: Int) = "https://github.com${ASSET_PATH_PREFIX}v0.1.$count/"
     }
 }
