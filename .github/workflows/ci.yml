@@ -40,7 +40,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: everyonesoftware/workflows-common/actions/release-notes-v1@ff327eada35a07e0be9a97e7195782d9c4bd5110
+      - uses: everyonesoftware/workflows-common/actions/release-notes-v1@21a071fdb747a8a652c88475ad71158af411c7eb
         id: release_notes
       - name: Test single-run orchestration and publication guards
         env:
@@ -54,7 +54,7 @@ jobs:
           TARGET_COMPONENT: ${{ github.event_name == 'workflow_dispatch' && inputs.component || 'auto' }}
           TRIMMED: ${{ inputs.trimmed_experiment == true }}
         run: node scripts/ci-selection.mjs --repository "$GH_REPO" --target "$TARGET_COMPONENT" --trimmed "$TRIMMED" --github-output "$GITHUB_OUTPUT"
-      - uses: everyonesoftware/workflows-common/actions/setup-native-dotnet-v1@ff327eada35a07e0be9a97e7195782d9c4bd5110
+      - uses: everyonesoftware/workflows-common/actions/setup-native-dotnet-v1@21a071fdb747a8a652c88475ad71158af411c7eb
         if: steps.detect.outputs.windows == 'true'
         with:
           global-json-file: apps/windows/global.json
@@ -114,7 +114,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: everyonesoftware/workflows-common/actions/setup-native-android-v1@ff327eada35a07e0be9a97e7195782d9c4bd5110
+      - uses: everyonesoftware/workflows-common/actions/setup-native-android-v1@21a071fdb747a8a652c88475ad71158af411c7eb
       - name: Derive version from complete Git history
         id: version
         run: python3 scripts/android-release.py version --github-output "$GITHUB_OUTPUT"
@@ -151,7 +151,7 @@ jobs:
           python3 scripts/android-release.py package --directory dist/android
       - name: Retain versioned APK and checksums
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: everyonesoftware/workflows-common/actions/retain-native-artifact-v1@ff327eada35a07e0be9a97e7195782d9c4bd5110
+        uses: everyonesoftware/workflows-common/actions/retain-native-artifact-v1@21a071fdb747a8a652c88475ad71158af411c7eb
         with:
           name: music-release-${{ github.sha }}
           path: dist/android
@@ -166,7 +166,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: everyonesoftware/workflows-common/actions/setup-native-dotnet-v1@ff327eada35a07e0be9a97e7195782d9c4bd5110
+      - uses: everyonesoftware/workflows-common/actions/setup-native-dotnet-v1@21a071fdb747a8a652c88475ad71158af411c7eb
         with:
           global-json-file: apps/windows/global.json
       - name: Install locked icon-generation dependencies
@@ -234,7 +234,7 @@ jobs:
           include-hidden-files: false
       - name: Retain the installer and update packages
         if: success() && !inputs.trimmed_experiment
-        uses: everyonesoftware/workflows-common/actions/retain-native-artifact-v1@ff327eada35a07e0be9a97e7195782d9c4bd5110
+        uses: everyonesoftware/workflows-common/actions/retain-native-artifact-v1@21a071fdb747a8a652c88475ad71158af411c7eb
         with:
           name: music-windows-installer-${{ github.sha }}
           path: dist/windows-build/releases
@@ -261,12 +261,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: everyonesoftware/workflows-common/actions/release-notes-v1@ff327eada35a07e0be9a97e7195782d9c4bd5110
+      - uses: everyonesoftware/workflows-common/actions/release-notes-v1@21a071fdb747a8a652c88475ad71158af411c7eb
         id: release_notes
       - name: Download this run's signed Android package
         id: android_download
         if: ${{ !cancelled() && needs.android.result == 'success' }}
-        uses: everyonesoftware/workflows-common/actions/restore-native-artifact-v1@ff327eada35a07e0be9a97e7195782d9c4bd5110
+        uses: everyonesoftware/workflows-common/actions/restore-native-artifact-v1@21a071fdb747a8a652c88475ad71158af411c7eb
         with:
           name: music-release-${{ github.sha }}
           path: dist/android
@@ -279,7 +279,7 @@ jobs:
       - name: Download this run's verified Windows inventory
         id: windows_download
         if: ${{ !cancelled() && needs.windows.result == 'success' }}
-        uses: everyonesoftware/workflows-common/actions/restore-native-artifact-v1@ff327eada35a07e0be9a97e7195782d9c4bd5110
+        uses: everyonesoftware/workflows-common/actions/restore-native-artifact-v1@21a071fdb747a8a652c88475ad71158af411c7eb
         with:
           name: music-windows-installer-${{ github.sha }}
           path: dist/windows-release
