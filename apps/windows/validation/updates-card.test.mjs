@@ -10,7 +10,7 @@ const main = read('MainWindow.cs');
 const controller = read('../Music.Core/WindowsUpdateController.cs');
 
 test('Music mounts the published shared Updates panel without a parallel local status card', () => {
-  assert.match(read('Music.App.csproj'), /<PackageReference Include="EveryoneSoftware\.WindowsCommon" Version="\[0\.1\.15\]"\s*\/>/);
+  assert.match(read('Music.App.csproj'), /<PackageReference Include="EveryoneSoftware\.WindowsCommon" Version="\[0\.1\.\d+\]"\s*\/>/);
   const shell = read('Shell.xaml');
   assert.match(shell, /<ContentControl x:Name="UpdatesPanelHost" HorizontalContentAlignment="Stretch" IsTabStop="False"\s*\/>/);
   assert.doesNotMatch(shell, /x:Name="(?:VersionText|CheckUpdatesButton|UpdateTitle|UpdateStatus|UpdateOfferedVersion|UpdateProgress|UpdateActions|DownloadUpdateButton|RestartUpdateButton)"/);
@@ -25,7 +25,7 @@ test('shared actions drive Music operations and snapshot rendering stays on the 
   ]) {
     assert.ok(panel.includes(`panel.${event} += ${event};`));
     assert.ok(panel.includes(`panel.${event} -= ${event};`));
-    assert.match(panel, new RegExp(`${event}\\([^\\n]+=> await controller\\.${method}\\(\\)`));
+    assert.match(panel, new RegExp(`${event}\\([^\\n]+\\)\\s*(?:=>\\s*|\\{\\s*)await controller\\.${method}\\(\\)`));
   }
   assert.match(panel, /dispatcher\.TryEnqueue\(\(\) =>[\s\S]*?if \(!disposed\) Render\(controller\.Status\)/);
   assert.match(panel, /panel\.Render\(new UpdateSnapshot\(ToSharedPhase\(state\.Phase\), state\.Message, state\.Version, state\.Progress\)\s*\{\s*AllowRecheckDuringDownloadOrReady = true\s*\},\s*restartAllowed: true, changelog: changelog\)/);

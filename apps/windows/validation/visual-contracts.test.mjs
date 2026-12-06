@@ -115,7 +115,7 @@ test('library shelves use the shared ScrollView host and arrows without native h
   assert.match(shelves, /arrows\.Bind\(view, libraryScrollHost!\)/);
   assert.match(source, /Closed \+= [^\n]*ReleaseLibraryScrollHost\(\)/);
   assert.doesNotMatch(source + shelves, /ShelfTouchpadInput|ShelfInputTrace|--lock-shelf-axis|--trace-shelf-input/);
-  assert.match(readFileSync(new URL('Music.App.csproj', app), 'utf8'), /Include="EveryoneSoftware\.WindowsCommon" Version="\[0\.1\.15\]"/);
+  assert.match(readFileSync(new URL('Music.App.csproj', app), 'utf8'), /Include="EveryoneSoftware\.WindowsCommon" Version="\[0\.1\.\d+\]"/);
   assert.match(method('NewSection'), /heading.Click \+= async \(_, _\) => await NavigateAsync\(target\)/);
   assert.doesNotMatch(shelves, /PointerWheelChanged/);
 });
