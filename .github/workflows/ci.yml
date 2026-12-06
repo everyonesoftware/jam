@@ -29,6 +29,10 @@ jobs:
   validate:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+      packages: read
     outputs:
       android: ${{ steps.detect.outputs.android }}
       windows: ${{ steps.detect.outputs.windows }}
@@ -58,6 +62,11 @@ jobs:
         if: steps.detect.outputs.windows == 'true'
         with:
           global-json-file: apps/windows/global.json
+      - uses: everyonesoftware/workflows-common/actions/restore-windows-common-v1@da81d13f5e3d7bb6d2384dcc806be5db6b0c3977
+        if: steps.detect.outputs.windows == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          projects: apps/windows/Music.App/Music.App.csproj
+          token: ${{ github.token }}
       - name: Run real protocol and SQLite tests
         if: steps.detect.outputs.windows == 'true'
         run: dotnet test apps/windows/Music.Core.Tests/Music.Core.Tests.csproj --configuration Release --logger trx
@@ -161,6 +170,10 @@ jobs:
     if: needs.validate.outputs.windows == 'true'
     runs-on: windows-2025
     timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -169,6 +182,11 @@ jobs:
       - uses: everyonesoftware/workflows-common/actions/setup-native-dotnet-v1@21a071fdb747a8a652c88475ad71158af411c7eb
         with:
           global-json-file: apps/windows/global.json
+      - uses: everyonesoftware/workflows-common/actions/restore-windows-common-v1@da81d13f5e3d7bb6d2384dcc806be5db6b0c3977
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          projects: apps/windows/Music.App/Music.App.csproj
+          token: ${{ github.token }}
       - name: Install locked icon-generation dependencies
         run: npm ci --ignore-scripts
       - name: Test Windows workflow and smoke-test contracts
