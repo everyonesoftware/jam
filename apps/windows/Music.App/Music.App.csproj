@@ -59,7 +59,7 @@
     <!-- Keep the same WinUI version as the former umbrella package, but do not
          deploy its unused AI, ML, widgets, DWrite or full-runtime payloads. -->
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="1.8.260803003" />
-    <PackageReference Include="EveryoneSoftware.WindowsCommon" Version="[0.1.15]" />
+    <PackageReference Include="EveryoneSoftware.WindowsCommon" Version="[0.1.18]" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Velopack" Version="1.2.161" />
     <EmbeddedResource Include="Shell.xaml" LogicalName="Music.App.Shell.xaml" />
@@ -72,6 +72,7 @@
     <Content Remove="Assets/ThemeIcons/*.ico;Assets/ThemeIcons/*.png" />
     <None Remove="Assets/ThemeIcons/*.ico;Assets/ThemeIcons/*.png" />
     <Content Include="Assets/ThemeIcons/*.ico;Assets/ThemeIcons/*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <WindowsCommonShellIcon Include="Assets/Music.ico;Assets/ThemeIcons/*.ico" />
   </ItemGroup>
   <Target Name="PublishMergedWinUIResources" AfterTargets="Publish" Condition="'$(OS)' == 'Windows_NT'">
     <!-- The PRI targets generate this after the SDK computes its publish inventory. -->

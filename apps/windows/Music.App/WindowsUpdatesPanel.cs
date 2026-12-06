@@ -18,12 +18,15 @@ internal sealed partial class WindowsUpdatesPanel : IDisposable
     private readonly StackPanel notesContent;
     private readonly Button retryNotes;
     private readonly WindowsChangelogController notes;
+    private readonly Action restoreTaskbarIcon;
     private Version? shownOffer;
     private bool disposed;
 
-    public WindowsUpdatesPanel(FrameworkElement root, DispatcherQueue dispatcher, string installedVersion, Func<Task> preserveSession)
+    public WindowsUpdatesPanel(FrameworkElement root, DispatcherQueue dispatcher, string installedVersion, Func<Task> preserveSession,
+        Action restoreTaskbarIcon)
     {
         this.dispatcher = dispatcher;
+        this.restoreTaskbarIcon = restoreTaskbarIcon;
         var backend = new WindowsUpdateBackend();
         controller = new WindowsUpdateController(backend, preserveSession);
         panel = new SharedUpdatesPanel("Jam", installedVersion);
@@ -52,7 +55,11 @@ internal sealed partial class WindowsUpdatesPanel : IDisposable
 
     private async void CheckRequested(object? sender, EventArgs e) => await controller.CheckAsync();
     private async void DownloadRequested(object? sender, EventArgs e) => await controller.DownloadAsync();
-    private async void RestartRequested(object? sender, EventArgs e) => await controller.RestartAsync();
+    private async void RestartRequested(object? sender, EventArgs e)
+    {
+        await controller.RestartAsync();
+        if (!disposed && controller.Status.Phase == WindowsUpdatePhase.Ready) restoreTaskbarIcon();
+    }
     private async void RetryNotesClicked(object sender, RoutedEventArgs e) => await controller.CheckAsync();
 
     private void NotesChanged()

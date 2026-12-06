@@ -75,9 +75,11 @@ public sealed partial class MainWindow : Window
         SetTitleBar(C<Border>("TitleBar"));
         var installedVersion = Assembly.GetExecutingAssembly().GetName().Version!.ToString(3);
         updatesPanel = new WindowsUpdatesPanel(root, DispatcherQueue, installedVersion, () =>
-            TrySavePlayback()
-                ? Task.CompletedTask
-                : Task.FromException(new IOException("Session could not be saved.")));
+        {
+            if (!TrySavePlayback()) return Task.FromException(new IOException("Session could not be saved."));
+            ClearJamTaskbarIcon();
+            return Task.CompletedTask;
+        }, RestoreJamTaskbarIcon);
         InitializeJamTheme();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1240, 850));
         foreach (var entry in new[] { ("LibraryNav", "library"), ("PlaylistsNav", "playlists"), ("AlbumsNav", "albums"), ("ArtistsNav", "artists"), ("SongsNav", "songs"), ("SettingsNav", "settings") })
@@ -156,6 +158,7 @@ public sealed partial class MainWindow : Window
         timer.Tick += (_, _) => Tick();
         root.Loaded += async (_, _) => { if (!initialized) { initialized = true; await InitializeAsync(); } };
         Closed += (_, _) => { ReleaseJamTheme(); ReleaseLibraryScrollHost(); Shutdown(); };
+        AppWindow.Closing += (_, _) => ClearJamTaskbarIcon();
 
         SetNavigation();
         RenderQueue();

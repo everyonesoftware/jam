@@ -1,3 +1,4 @@
+using EveryoneSoftware.WindowsCommon;
 using Microsoft.UI.System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -5,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
+using Velopack.Locators;
 using Path = System.IO.Path;
 
 namespace Music.App;
@@ -16,6 +18,11 @@ public sealed partial class MainWindow
     private JamThemeChoice jamChoice;
     private ThemeSettings? jamSystemTheme;
     private string? appliedJamIcon;
+    private readonly TaskbarRelaunch jamTaskbarIcon = new("Jam", "Music.exe", () =>
+    {
+        var locator = VelopackLocator.Current;
+        return (locator.RootAppDir, locator.AppUserModelId);
+    });
     private readonly List<(string Flavor, Border Face, Ellipse Dot, Border Line, Border Chip)> jamSwatches = [];
     private readonly HashSet<ContentDialog> jamDialogs = [];
 
@@ -164,7 +171,7 @@ public sealed partial class MainWindow
         var name = highContrast ? "Music" : Path.Combine("ThemeIcons", $"{jamChoice.Flavor}-{jamChoice.Mode}");
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", name);
         if (icon == appliedJamIcon) return;
-        AppWindow.SetTaskbarIcon(icon + ".ico");
+        jamTaskbarIcon.Apply(AppWindow, WinRT.Interop.WindowNative.GetWindowHandle(this), icon + ".ico");
         C<Image>("AppIcon").Source = new BitmapImage(new Uri(icon + ".png"));
         appliedJamIcon = icon;
     }
@@ -196,5 +203,16 @@ public sealed partial class MainWindow
     {
         if (jamSystemTheme is { } theme) theme.Changed -= JamSystemThemeChanged;
         jamSystemTheme = null;
+    }
+
+    private void ClearJamTaskbarIcon()
+    {
+        jamTaskbarIcon.Clear(WinRT.Interop.WindowNative.GetWindowHandle(this));
+        appliedJamIcon = null;
+    }
+
+    private void RestoreJamTaskbarIcon()
+    {
+        if (!closed) UpdateJamIcon(jamSystemTheme?.HighContrast == true);
     }
 }

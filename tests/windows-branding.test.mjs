@@ -38,8 +38,11 @@ test('the live theme update applies the same icon choice to the taskbar and titl
   const icon = theme.match(/void UpdateJamIcon\(bool highContrast\)\s*\{([\s\S]*?)\n    \}/)?.[1];
   assert.ok(icon, 'the live theme update must select a matching icon pair');
   assert.match(icon, /highContrast \? "Music" : .*"ThemeIcons".*jamChoice\.Flavor.*jamChoice\.Mode/);
-  assert.match(icon, /AppWindow\.SetTaskbarIcon\(icon \+ "\.ico"\)/);
+  assert.match(icon, /jamTaskbarIcon\.Apply\(AppWindow, .*icon \+ "\.ico"\)/);
   assert.match(icon, /C<Image>\("AppIcon"\)\.Source = new BitmapImage\(new Uri\(icon \+ "\.png"\)\)/);
+  assert.match(theme, /TaskbarRelaunch jamTaskbarIcon = new\("Jam", "Music\.exe"/);
+  const project = readFileSync(new URL('apps/windows/Music.App/Music.App.csproj', root), 'utf8');
+  assert.match(project, /<WindowsCommonShellIcon Include="Assets\/Music\.ico;Assets\/ThemeIcons\/\*\.ico"/);
 });
 
 function pngPixels(bytes, size) {

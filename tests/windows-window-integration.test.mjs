@@ -9,7 +9,10 @@ const shell = readFileSync(new URL('Shell.xaml', app), 'utf8');
 
 test('window binds explicit update actions and requires successful session persistence before restart', () => {
   assert.match(source, /new WindowsUpdatesPanel\(root, DispatcherQueue, installedVersion,/);
-  assert.match(source, /TrySavePlayback\(\)\s*\? Task.CompletedTask\s*: Task.FromException/);
+  assert.match(source, /if \(!TrySavePlayback\(\)\) return Task\.FromException[^\n]+;\s*ClearJamTaskbarIcon\(\);\s*return Task\.CompletedTask;\s*\}, RestoreJamTaskbarIcon\)/);
+  assert.match(source, /AppWindow\.Closing \+= .*ClearJamTaskbarIcon\(\);/);
+  const panel = readFileSync(new URL('WindowsUpdatesPanel.cs', app), 'utf8');
+  assert.match(panel, /await controller\.RestartAsync\(\);\s*if \(!disposed && controller\.Status\.Phase == WindowsUpdatePhase\.Ready\) restoreTaskbarIcon\(\);/);
   const shutdown = source.split('private void Shutdown()')[1];
   assert.match(shutdown, /updatesPanel\.Dispose\(\)/);
   assert.ok(shutdown.indexOf('updatesPanel.Dispose()') < shutdown.indexOf('sessions?.Dispose()'));
@@ -29,7 +32,7 @@ test('window and titlebar use the shared Android artwork, not a text-note substi
   assert.match(source, /InitializeJamTheme\(\);/);
   const theme = readFileSync(new URL('MainWindow.Theme.cs', app), 'utf8');
   assert.match(theme, /Path.Combine\(AppContext.BaseDirectory, "Assets", name\)/);
-  assert.match(theme, /AppWindow\.SetTaskbarIcon\(icon \+ "\.ico"\)/);
+  assert.match(theme, /jamTaskbarIcon\.Apply\(AppWindow, .*icon \+ "\.ico"\)/);
   assert.match(theme, /C<Image>\("AppIcon"\)\.Source/);
 });
 
