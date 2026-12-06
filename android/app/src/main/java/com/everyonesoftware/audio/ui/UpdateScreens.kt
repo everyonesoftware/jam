@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.everyonesoftware.audio.updates.ChangelogStage
 import com.everyonesoftware.audio.updates.JAM_RELEASE_WEB_URL
 import com.everyonesoftware.audio.updates.UpdateStage
@@ -28,7 +30,8 @@ internal fun SettingsUpdates(state: AudioUiState, actions: AudioUiActions) {
     // Progress recompositions must not rebuild lists of commit links.
     val panelOffer = remember(release, update.changelog, update.changelogStage) { update.toPanelOffer() }
     // A resumed player or changed release invalidates any previous install consent.
-    var confirmInstall by rememberSaveable(release?.count, release?.sha256, release?.sourceSha, update.stage, state.playing, update.installPermissionRequired) { mutableStateOf(false) }
+    var confirmInstall by remember(release, update.stage, state.playing, update.installPermissionRequired) { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { confirmInstall = false }
 
     UpdatePanelContent(
         update = update.toPanelState(panelOffer),
@@ -57,7 +60,7 @@ internal fun SettingsUpdates(state: AudioUiState, actions: AudioUiActions) {
                 TextButton({
                     confirmInstall = false
                     // Recheck the latest state; consent cannot bypass resumed playback.
-                    if (!state.playing && update.stage == UpdateStage.READY) actions.installUpdate()
+                    if (!state.playing && update.stage == UpdateStage.READY) actions.installUpdate(update.installPermissionRequired)
                 }, Modifier.testTag("updates-confirm-install")) { Text(if (update.installPermissionRequired) "Open Android settings" else "Continue to Android") }
             },
             dismissButton = { TextButton({ confirmInstall = false }) { Text("Not now") } },

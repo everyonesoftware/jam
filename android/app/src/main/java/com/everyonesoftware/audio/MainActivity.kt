@@ -12,14 +12,12 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.launch
+
 import com.everyonesoftware.audio.ui.AudioApp
 import com.everyonesoftware.audio.ui.AudioTheme
 import com.everyonesoftware.audio.ui.AudioViewModel
@@ -36,6 +34,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private val model: AudioViewModel by viewModels()
+    private val updateHandoff = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        model.onInstallerReturned()
+    }
     private val networkRecovery = NetworkRecovery { model.onNetworkRecovered() }
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,17 +65,7 @@ class MainActivity : ComponentActivity() {
             }) { AudioApp(state, model, artwork) }
         }
         if (savedInstanceState == null) handlePlaybackIntent(intent)
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                model.installIntents.collect { request ->
-                    if (model.allowInstallerLaunch(request)) {
-                        try { startActivity(request) }
-                        catch (_: android.content.ActivityNotFoundException) { model.installerLaunchFailed() }
-                        catch (_: SecurityException) { model.installerLaunchFailed() }
-                    }
-                }
-            }
-        }
+
     }
 
     private fun JamThemeSelection.launcherAlias() = ".Launcher_${flavor.id}_${mode.id}"
@@ -93,8 +84,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        model.onInstallerResume { updateHandoff.launch(it) }
         model.onForeground()
         observeNetworkRecovery()
+    }
+
+    override fun onPause() {
+        model.onInstallerPause()
+        super.onPause()
     }
 
     override fun onStop() {

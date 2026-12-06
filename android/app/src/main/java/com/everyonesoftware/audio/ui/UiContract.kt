@@ -250,7 +250,7 @@ interface AudioUiActions {
     fun retryUpdateChangelog() = Unit
     fun downloadUpdate() = Unit
     fun cancelUpdateDownload() = Unit
-    fun installUpdate() = Unit
+    fun installUpdate(permissionOnly: Boolean) = Unit
     fun pauseForUpdate() = Unit
     fun connect(name: String, url: String, username: String, password: String)
     fun showScreen(screen: Screen)

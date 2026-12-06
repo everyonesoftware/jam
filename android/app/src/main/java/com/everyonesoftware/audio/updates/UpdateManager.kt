@@ -3,9 +3,11 @@ package com.everyonesoftware.audio.updates
 import android.content.Context
 import com.everyonesoftware.audio.BuildConfig
 import java.io.File
+import java.nio.file.Files
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -13,22 +15,27 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
+import net.everyonesoftware.android.updates.UpdateApkExpectation
+import net.everyonesoftware.android.updates.UpdateApkHandoff
+import net.everyonesoftware.android.updates.UpdateApkInstaller
+import net.everyonesoftware.android.updates.UpdateApkVerifier
 
 /** App-private settings/cache only. No credentials, server client or media URLs enter this subsystem. */
 class UpdateManager(context: Context, scope: CoroutineScope, private val client: UpdateClient = UpdateClient()) {
     private val app = context.applicationContext
     private val preferences = app.getSharedPreferences("music_updates", Context.MODE_PRIVATE)
-    private val installer = UpdateInstaller(app)
+    private val installer = UpdateApkInstaller(app)
+    private val verifier = UpdateApkVerifier(app)
 
     private val directory = File(app.cacheDir, "updates")
     private val installedCode = BuildConfig.VERSION_CODE.toLong()
     private val restored = readRelease()?.takeIf { it.count > installedCode }
     val coordinator = UpdateCoordinator(scope, installedCode, directory,
         latest = client::latest, download = client::download,
-        verify = { file, release -> installer.verify(file, release) },
+        verify = { file, release -> runInterruptible(Dispatchers.IO) { verifier.verify(file, release.expectation()) } },
         initialState = UpdateUiState(
             lastCheckedAt = preferences.getLong("checked_at", 0L).takeIf { it > 0 }, release = restored,
-            installPermissionRequired = !installer.canInstall(),
+            installPermissionRequired = !installer.canRequestInstall(),
             checkOutcome = UpdateCheckOutcome.entries.firstOrNull { it.name == preferences.getString("check_outcome", null) }
                 ?: UpdateCheckOutcome.NEVER,
             consecutiveCheckFailures = preferences.getInt("check_failures", 0).coerceIn(0, 5),
@@ -49,17 +56,43 @@ class UpdateManager(context: Context, scope: CoroutineScope, private val client:
 
     /** No automatic installer launch on return from permission settings. A fresh tap is required. */
     fun onForeground() {
-        coordinator.installerReturned()
-        coordinator.permissionRequired(!installer.canInstall())
+        coordinator.permissionRequired(!installer.canRequestInstall())
     }
 
-    fun permissionIntent() = installer.permissionIntent()
-    fun canInstall() = installer.canInstall()
-
-    suspend fun verifiedInstallIntent(file: File, release: UpdateRelease) = withContext(Dispatchers.IO) {
-        installer.verify(file, release)
-        installer.installIntent(file)
+    internal class PreparedInstall(val handoff: UpdateApkHandoff, private val staged: File?) {
+        fun discard() { staged?.delete() }
     }
+
+    internal suspend fun prepareInstall(file: File, release: UpdateRelease): PreparedInstall {
+        val staging = installer.stagingDirectory
+        val candidate = File(staging, "jam-${UUID.randomUUID()}.apk")
+        var retain = false
+        try {
+            val handoff = runInterruptible(Dispatchers.IO) {
+                val expected = release.expectation()
+                if (installer.canRequestInstall()) {
+                    check(file.canonicalFile == File(app.cacheDir.canonicalFile, "updates/update.apk"))
+                    check(file.isFile && file.length() == expected.size)
+                    check(staging.canonicalFile == File(app.cacheDir.canonicalFile, staging.name))
+                    check(!Files.isSymbolicLink(staging.toPath()))
+                    Files.createDirectories(staging.toPath())
+                    // The reusable cache is never granted. Every installer URI has its own immutable path.
+                    Files.copy(file.toPath(), candidate.toPath())
+                    installer.prepare(candidate, expected)
+                } else {
+                    // With no source permission, Common returns Settings; it cannot return an APK
+                    // URI for a nonexistent candidate if permission changes during this call.
+                    installer.prepare(candidate, expected)
+                }
+            }
+            retain = handoff is UpdateApkHandoff.Ready
+            return PreparedInstall(handoff, candidate.takeIf { retain })
+        } finally {
+            if (!retain) candidate.delete()
+        }
+    }
+
+    private fun UpdateRelease.expectation() = UpdateApkExpectation(bytes, sha256, count.toLong(), version)
 
     private fun encodeRelease(release: UpdateRelease): String = buildJsonObject {
         put("count", release.count); put("version", release.version); put("apk", release.apk)

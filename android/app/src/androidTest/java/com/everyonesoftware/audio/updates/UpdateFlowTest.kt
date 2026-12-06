@@ -3,6 +3,7 @@ package com.everyonesoftware.audio.updates
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -33,6 +34,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import net.everyonesoftware.android.updates.UpdateApkHandoff
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -50,8 +52,8 @@ import org.junit.runner.RunWith
  * Only HTTP transport is redirected to loopback; package identities/signers are never substituted.
  *
  * The optional fixtureApk instrumentation argument names an actual higher-version, same-key APK.
- * Default: target app external files/update-fixture.apk. Only the successful-upgrade test skips
- * when no fixture exists; a supplied but invalid fixture FAILS. Never launches the installer:
+ * Default: target app external files/update-fixture.apk. Pass wrongSignerApk for the unrelated-key
+ * rejection case. Fixture-dependent tests skip only when not configured. Never launches the installer:
  * replacing the instrumented package kills the runner. The parent runs the system upgrade probe.
  *
  * PlaybackSnapshot below is synthetic, not a claim of ExoPlayer/vehicle playback verification.
@@ -328,19 +330,40 @@ class UpdateFlowTest {
         assertUnauthenticated()
     }
 
+    @Test fun realNewerApkWithDifferentSignerIsRejectedWithoutChangingListeningState() = runBlocking {
+        val path = InstrumentationRegistry.getArguments().getString("wrongSignerApk")
+        assumeTrue("Supply a real higher APK signed with an unrelated key", path != null)
+        val fixture = File(requireNotNull(path))
+        @Suppress("DEPRECATION")
+        val archive = requireNotNull(app.packageManager.getPackageArchiveInfo(fixture.path, 0))
+        @Suppress("DEPRECATION")
+        val build = archive.versionCode
+        assertEquals(app.packageName, archive.packageName)
+        assertTrue(build > BuildConfig.VERSION_CODE)
+        assertEquals("0.1.$build", archive.versionName)
+        configure(build, fixture.readBytes())
+        checkViaModel()
+        onMain { model.downloadUpdate() }
+        until { model.state.value.updates.stage in setOf(UpdateStage.READY, UpdateStage.ERROR) }
+        assertEquals(UpdateStage.ERROR, model.state.value.updates.stage)
+        assertFalse(File(directory, "update.apk").exists())
+        assertEquals(1, requests.count { it.requestUrl!!.encodedPath.endsWith(".apk") })
+        assertPreserved()
+    }
+
     @Test fun realHigherSignedApkDownloadsVerifiesAndRestoresReadyCacheWithoutChangingListeningState() = runBlocking {
         val argument = InstrumentationRegistry.getArguments().getString("fixtureApk")
         val fixture = argument?.let(::File) ?: File(app.getExternalFilesDir(null), "update-fixture.apk")
         if (argument == null) assumeTrue("Seed a real higher signed update-fixture.apk to run upgrade path", fixture.isFile)
         assertTrue("Explicit fixtureApk must exist", fixture.isFile)
-        val installed = UpdateInstaller.readIdentity(app, null)
-        val archive = UpdateInstaller.readIdentity(app, fixture)
+        @Suppress("DEPRECATION")
+        val archive = requireNotNull(app.packageManager.getPackageArchiveInfo(fixture.path, 0))
         assertEquals(app.packageName, archive.packageName)
-        assertTrue("Fixture must really be newer than installed app", archive.versionCode > installed.versionCode)
-        assertTrue(archive.currentSigners.isNotEmpty())
-        assertEquals(installed.currentSigners.map(::hex).sorted(), archive.currentSigners.map(::hex).sorted())
-        assertEquals("0.1.${archive.versionCode}", archive.versionName)
-        configure(archive.versionCode.toInt(), fixture.readBytes())
+        @Suppress("DEPRECATION")
+        val build = archive.versionCode
+        assertTrue("Fixture must really be newer than installed app", build > BuildConfig.VERSION_CODE)
+        assertEquals("0.1.$build", archive.versionName)
+        configure(build, fixture.readBytes())
         checkViaModel()
         assertPreserved()
         onMain { model.downloadUpdate(); model.downloadUpdate() }
@@ -353,15 +376,37 @@ class UpdateFlowTest {
         assertPreserved()
         val release = requireNotNull(graph.updates.state.value.release)
         // This is the production installer with actual current/archive PackageManager identities.
-        val intent = graph.updates.verifiedInstallIntent(candidate, release)
-        assertEquals(Intent.ACTION_VIEW, intent.action)
-        assertEquals("application/vnd.android.package-archive", intent.type)
-        assertEquals("content", intent.data!!.scheme)
-        assertEquals("${app.packageName}.updates", intent.data!!.authority)
-        assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        assertEquals(0, intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        assertEquals(intent.data, intent.clipData!!.getItemAt(0).uri)
-        app.contentResolver.openInputStream(intent.data!!)!!.use { assertEquals(hash, digest(it.readBytes())) }
+        val first = graph.updates.prepareInstall(candidate, release)
+        val second = graph.updates.prepareInstall(candidate, release)
+        try {
+            if (app.packageManager.canRequestPackageInstalls()) {
+                val one = (first.handoff as UpdateApkHandoff.Ready).intent
+                val two = (second.handoff as UpdateApkHandoff.Ready).intent
+                assertNotEquals(one.data, two.data)
+                second.discard()
+                assertEquals("${app.packageName}.androidcommon.updates", one.data!!.authority)
+                assertNull(app.packageManager.resolveContentProvider("${app.packageName}.updates", 0))
+                assertNotNull(app.packageManager.resolveContentProvider("${app.packageName}.artwork", 0))
+                @Suppress("DEPRECATION")
+                assertEquals(Intent.ACTION_INSTALL_PACKAGE, one.action)
+                assertNotNull(one.component)
+                assertTrue(one.getBooleanExtra(Intent.EXTRA_RETURN_RESULT, false))
+                assertEquals("application/vnd.android.package-archive", one.type)
+                assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, one.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                assertEquals(0, one.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                assertEquals(one.data, one.clipData!!.getItemAt(0).uri)
+                app.contentResolver.openInputStream(one.data!!)!!.use { assertEquals(hash, digest(it.readBytes())) }
+            } else {
+                val settings = (first.handoff as UpdateApkHandoff.NeedsPermission).intent
+                assertEquals(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, settings.action)
+                assertEquals("package:${app.packageName}", settings.dataString)
+                assertEquals(0, settings.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                assertNull(settings.clipData)
+            }
+        } finally {
+            first.discard()
+            second.discard()
+        }
         assertPreserved()
         // Recreate the real manager (not the process). Persisted metadata plus cache bytes must
         // pass PackageManager/hash preflight again, without a second APK request.

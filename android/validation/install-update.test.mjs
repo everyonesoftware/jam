@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 // Compile the actual installUpdate and mutex-protected updateProgress bodies.
 // Substitute only Android/controller/updater/store boundaries; real session rules,
 // occurrence IDs, coroutines and mutex scheduling are used. No emulator required.
-test('installer captured progress and handoff are occurrence/controller fenced', () => {
+test('update handoff requires fresh matching consent and paused playback', () => {
   const main = new URL('../app/src/main/java/com/everyonesoftware/audio/', import.meta.url);
   const read = name => readFileSync(new URL(name, main), 'utf8').replaceAll('\r\n', '\n');
   const method = (text, start, end) => {
@@ -16,7 +16,10 @@ test('installer captured progress and handoff are occurrence/controller fenced',
     const until = text.indexOf(end, at); assert.notEqual(until, -1);
     return text.slice(at, until);
   };
-  const install = method(read('ui/AudioViewModel.kt'), '    override fun installUpdate()', '\n    /** Main-thread check').replace('override fun', 'fun');
+  const model = read('ui/AudioViewModel.kt');
+  const install = method(model, '    override fun installUpdate(', '\n    fun onInstallerReturned()')
+    .replace('override fun', 'fun').replace('permissionOnly: Boolean', 'permissionOnly: Boolean = false').replace('(Intent) -> Unit', '(String) -> Unit');
+  const navigation = method(model, '    override fun showScreen(screen: Screen) {\n', '        if (screen == Screen.OFFLINE)').split('\n').slice(1).join('\n');
   const progress = method(read('AudioGraph.kt'), '    suspend fun updateProgress(', '    suspend fun applyRating(');
   const cache = process.env.GRADLE_USER_HOME || join(process.env.HOME, '.gradle');
   const modules = join(cache, 'caches/modules-2/files-2.1');
@@ -35,16 +38,19 @@ test('installer captured progress and handoff are occurrence/controller fenced',
     jar('org.jetbrains', 'annotations', '23.0.0')].join(delimiter);
   const dir = mkdtempSync(join(process.env.TMPDIR || '/tmp', 'music-install-'));
   const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin/java') : 'java';
-  assert.ok(!process.env.JAVA_HOME || existsSync(java), java);
+  const executable = process.platform === 'win32' && process.env.JAVA_HOME ? `${java}.exe` : java;
+  assert.ok(!process.env.JAVA_HOME || existsSync(executable), executable);
   try {
     const template = readFileSync(new URL('./InstallUpdateHarness.kt.txt', import.meta.url), 'utf8');
-    writeFileSync(join(dir, 'Harness.kt'), template.replace('/* INSTALL_METHOD */', install).replace('/* PROGRESS_METHOD */', progress));
+    writeFileSync(join(dir, 'Harness.kt'), template.replace('/* INSTALL_METHOD */', install).replace('/* PROGRESS_METHOD */', progress).replace('/* INSTALL_NAVIGATION */', navigation));
     const sources = ['data/Models.kt', 'playback/SessionRules.kt', 'playback/PlaybackHistory.kt', 'playback/CarMediaIds.kt'].map(name => fileURLToPath(new URL(name, main)));
-    const compile = spawnSync(java, ['-cp', cp, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect', '-jvm-target', '17', '-classpath', cp, '-d', join(dir, 'classes'), ...sources, join(dir, 'Harness.kt')], { encoding: 'utf8', timeout: 120000 });
+    const compile = spawnSync(executable, ['-cp', cp, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect', '-jvm-target', '17', '-classpath', cp, '-d', join(dir, 'classes'), ...sources, join(dir, 'Harness.kt')], { encoding: 'utf8', timeout: 120000 });
     assert.equal(compile.status, 0, compile.stdout + compile.stderr);
     const failures = [];
-    for (const selector of ['progress', 'handoff', 'controller', 'resume', 'success']) {
-      const result = spawnSync(java, ['-cp', join(dir, 'classes') + delimiter + cp, 'HarnessKt', selector], { encoding: 'utf8', timeout: 30000 });
+    for (const selector of ['progress', 'handoff', 'controller', 'resume', 'success', 'permission-revoked',
+      'permission-granted', 'permission-resume-during-prepare', 'install-resume-during-prepare',
+      'pause-return', 'panel-return', 'permission-return']) {
+      const result = spawnSync(executable, ['-cp', join(dir, 'classes') + delimiter + cp, 'HarnessKt', selector], { encoding: 'utf8', timeout: 30000 });
       if (result.status !== 0) failures.push(`${selector}: ${result.stdout}${result.stderr}`);
       else console.log(result.stdout.trim());
     }

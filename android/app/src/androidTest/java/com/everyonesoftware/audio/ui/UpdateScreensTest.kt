@@ -639,7 +639,7 @@ class UpdateScreensTest {
         override fun retryUpdateChangelog() { changelogRetries++ }
         override fun downloadUpdate() { downloads++ }
         override fun cancelUpdateDownload() { cancels++ }
-        override fun installUpdate() { installs++ }
+        override fun installUpdate(permissionOnly: Boolean) { installs++ }
         override fun pauseForUpdate() { pauses++ }
         override fun showScreen(screen: Screen) { screens += screen }
         override fun connect(name: String, url: String, username: String, password: String) = Unit

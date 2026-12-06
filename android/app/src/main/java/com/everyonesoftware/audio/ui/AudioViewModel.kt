@@ -53,8 +53,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.receiveAsFlow
+import com.everyonesoftware.audio.updates.UpdateManager
+import net.everyonesoftware.android.updates.UpdateApkHandoff
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class AudioViewModel @JvmOverloads constructor(application: Application, private val graph: AudioGraph = (application as AudioApplication).graph, private val connectController: Boolean = true,
@@ -86,8 +86,8 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
     private var foreground = false
     private var launchCheckRequested = false
     private var installOperation: Job? = null
-    private val installRequests = Channel<Intent>(Channel.RENDEZVOUS)
-    val installIntents = installRequests.receiveAsFlow()
+    private var launchInstaller: ((Intent) -> Unit)? = null
+    private var installGeneration = 0L
     private val controllerFuture: ListenableFuture<MediaController>? = if (connectController) {
         MediaController.Builder(application, SessionToken(application, ComponentName(application, PlaybackService::class.java))).buildAsync()
     } else null
@@ -227,6 +227,8 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
     }
 
     override fun showScreen(screen: Screen) {
+        val previous = current.value.screen
+        if (previous != screen && (previous == Screen.SETTINGS || screen == Screen.SETTINGS)) invalidateInstallTap()
         if (screen == Screen.OFFLINE) current.update { it.copy(selectedOfflineCollection = null) }
         if (current.value.screen == Screen.CONNECT && screen != Screen.CONNECT) {
             ++generation; operation?.cancel()
@@ -538,7 +540,7 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
         if (failed) refreshCurrentPage()
     }
 
-    fun onBackground() { foreground = false; installOperation?.cancel(); mediaOutput?.stop() }
+    fun onBackground() { foreground = false; mediaOutput?.stop() }
 
 
     override fun setOfflineSettings(settings: com.everyonesoftware.audio.data.OfflineSettings) {
@@ -644,25 +646,40 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
     override fun pauseForUpdate() = playerCommand { it.pause() }
 
     /** A separate, freshly confirmed action; no check or download ever sends a player command. */
-    override fun installUpdate() {
-        if (installOperation?.isActive == true) return
+    override fun installUpdate(permissionOnly: Boolean) {
+        val launch = launchInstaller ?: return
+        if (current.value.screen != Screen.SETTINGS || installOperation?.isCompleted == false) return
+
+        val ticket = ++installGeneration
+        fun stillOnSettings() = ticket == installGeneration && launchInstaller === launch && current.value.screen == Screen.SETTINGS
         installOperation = viewModelScope.launch {
             val updater = graph.updates.coordinator
+            var prepared: UpdateManager.PreparedInstall? = null
+            var reserved = false
             var handedOff = false
             try {
-                if (current.value.session != null) {
+                if (graph.session.value != null) {
                     val player = controller()
                     if (player.playWhenReady || player.isPlaying) return@launch
                 }
-                if (!graph.updates.canInstall()) {
-                    updater.permissionRequired(true)
-                    installRequests.send(graph.updates.permissionIntent())
+                if (!stillOnSettings()) return@launch
+                val (file, release) = updater.beginInstall() ?: return@launch
+                reserved = true
+                prepared = graph.updates.prepareInstall(file, release)
+                if (!stillOnSettings()) return@launch
+                val handoff = prepared.handoff
+                val needsPermission = handoff is UpdateApkHandoff.NeedsPermission
+                // Permission can change during preparation; consent is destination-specific.
+                if (needsPermission != permissionOnly) {
+                    updater.permissionRequired(needsPermission)
                     return@launch
                 }
-                val (file, release) = updater.beginInstall() ?: return@launch
-                val intent = graph.updates.verifiedInstallIntent(file, release)
-                // Recheck after IO: a car/controller may have resumed or changed the queue.
-                val session = graph.session.value
+                val intent = when (handoff) {
+                    is UpdateApkHandoff.NeedsPermission -> handoff.intent
+                    is UpdateApkHandoff.Ready -> handoff.intent
+                }
+                // Only installation checkpoints playback; either destination needs the final playback check.
+                val session = if (needsPermission) null else graph.session.value
                 if (session != null) {
                     val player = controller()
                     if (player.playWhenReady || player.isPlaying) { updater.installFailed(); return@launch }
@@ -684,28 +701,50 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
                     check(latest?.queueId == session.queueId && latest.connectionId == session.connectionId &&
                         latest.queue.map { it.id } == session.queue.map { it.id } && latest.occurrences == session.occurrences)
                 }
-                installRequests.send(intent)
+                // No suspension or queued event between the final checks and the Activity launch.
+                if (!stillOnSettings() || !allowInstallerLaunch()) return@launch
+                launch(intent)
                 handedOff = true
             } catch (cancelled: CancellationException) {
-                if (!handedOff) updater.installerReturned()
                 throw cancelled
-            } catch (_: Exception) { updater.installFailed() }
+            } catch (_: Exception) {
+                if (stillOnSettings()) updater.installFailed()
+            } finally {
+                if (!handedOff) {
+                    prepared?.discard()
+                    if (reserved) updater.installerReturned()
+                }
+            }
         }
     }
 
+    fun onInstallerResume(launch: (Intent) -> Unit) { launchInstaller = launch }
+
+    fun onInstallerPause() {
+        launchInstaller = null
+        invalidateInstallTap()
+    }
+
+    private fun invalidateInstallTap() {
+        ++installGeneration
+        installOperation?.cancel()
+    }
+
     /** Main-thread check immediately before the activity hands control to Android. */
-    fun allowInstallerLaunch(intent: Intent): Boolean {
-        if (intent.type != "application/vnd.android.package-archive") return true
+    private fun allowInstallerLaunch(): Boolean {
         val player = controllerFuture?.takeIf { it.isDone && !it.isCancelled }?.let {
             try { it.get() } catch (_: Exception) { null }
         }
-        val allowed = !current.value.playing && (current.value.session == null ||
+        val allowed = !current.value.playing && (graph.session.value == null ||
             (player != null && !player.playWhenReady && !player.isPlaying))
         if (!allowed) graph.updates.coordinator.installFailed()
         return allowed
     }
 
-    fun installerLaunchFailed() { graph.updates.coordinator.installFailed() }
+    fun onInstallerReturned() {
+        graph.updates.coordinator.installerReturned()
+        graph.updates.onForeground()
+    }
 
     override fun playCollectionSong(selection: CollectionSongSelection) {
         val credentials = graph.credentials.value ?: return

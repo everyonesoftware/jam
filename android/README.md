@@ -55,10 +55,11 @@ After the unit-test build has populated the Gradle dependency cache, run
 with JDK 21 (`JAVA_HOME`) and the same `GRADLE_USER_HOME` as the build. This harness
 compiles the **actual** `installUpdate` and mutex-protected `updateProgress` method
 bodies with real session/occurrence rules and controlled Android/controller,
-updater and storage boundaries. Its `progress`, `handoff`, `controller`, and
-`resume` cases failed RED before the fix; all five cases including `success` are
-GREEN. This is executable JVM integration-boundary coverage, not native installer,
-Room, service or activity acceptance.
+updater and storage boundaries. Cases cover stale occurrence order, controller
+replacement, resumed playback, a successful paused checkpoint, and consent
+invalidation when the activity pauses, Settings closes, or source permission
+changes. This is JVM integration-boundary coverage, not native installer, Room,
+service or activity acceptance.
 
 ## Phone media output
 
