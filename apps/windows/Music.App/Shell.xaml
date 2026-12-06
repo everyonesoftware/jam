@@ -216,12 +216,32 @@
             </StackPanel>
             <StackPanel Spacing="12">
               <TextBlock Text="Theme" FontSize="21" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/>
-              <Border Background="{StaticResource SettingsCardBackground}" BorderBrush="{StaticResource SettingsCardBorder}" BorderThickness="1" CornerRadius="6" Padding="20">
-                <StackPanel Spacing="12">
-                  <TextBlock Text="Choose how Jam looks on this device." Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-                  <TextBlock Text="Appearance" FontWeight="SemiBold"/>
-                  <StackPanel x:Name="ThemeModes" Orientation="Horizontal" Spacing="8" AutomationProperties.Name="Appearance"/>
-                  <Grid x:Name="ThemeChoices" ColumnSpacing="8" RowSpacing="8" AutomationProperties.Name="Flavor"/>
+              <Border Background="{StaticResource SettingsCardBackground}" BorderBrush="{StaticResource SettingsCardBorder}" BorderThickness="1" CornerRadius="6">
+                <StackPanel x:Name="ThemeRows">
+                  <Grid x:Name="ThemeFlavorRow" Padding="13,8" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="192"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock x:Name="FlavorLabel" Text="Flavor" FontWeight="SemiBold"/>
+                      <TextBlock Text="The color palette used across Jam." FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <ComboBox x:Name="ThemeFlavor" Grid.Column="1" MinWidth="0" MinHeight="34" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                              SelectionChangedTrigger="Committed" AutomationProperties.LabeledBy="{Binding ElementName=FlavorLabel}"/>
+                  </Grid>
+                  <Border Height="1" Background="{StaticResource SettingsCardBorder}"/>
+                  <Grid x:Name="ThemeAppearanceRow" Padding="13,8" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="192"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock x:Name="AppearanceLabel" Text="Appearance" FontWeight="SemiBold"/>
+                      <TextBlock Text="The brightness of the app." FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <Grid x:Name="ThemeModes" Grid.Column="1" VerticalAlignment="Center" Padding="2" ColumnSpacing="2" CornerRadius="6"
+                          Background="{StaticResource JamBackground}" BorderBrush="{StaticResource SettingsCardBorder}" BorderThickness="1"
+                          AutomationProperties.LabeledBy="{Binding ElementName=AppearanceLabel}">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    </Grid>
+                  </Grid>
                 </StackPanel>
               </Border>
             </StackPanel>

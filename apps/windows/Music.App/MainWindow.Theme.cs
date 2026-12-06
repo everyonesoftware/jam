@@ -14,7 +14,16 @@ namespace Music.App;
 public sealed partial class MainWindow
 {
     private readonly IReadOnlyDictionary<JamThemeChoice, JamThemePalette> jamPalettes = JamThemePalette.LoadEmbedded();
-    private string ThemePreferencePath => Path.Combine(ProfileStore.LocalDirectoryPath, "theme-choice");
+    private string? ThemePreferencePath
+    {
+        get
+        {
+#if MUSIC_NATIVE_ACCEPTANCE
+            if (NativeAcceptance.IsRequested) return NativeAcceptance.ThemePreferencePath;
+#endif
+            return Path.Combine(ProfileStore.LocalDirectoryPath, "theme-choice");
+        }
+    }
     private JamThemeChoice jamChoice;
     private ThemeSettings? jamSystemTheme;
     private string? appliedJamIcon;
@@ -23,82 +32,84 @@ public sealed partial class MainWindow
         var locator = VelopackLocator.Current;
         return (locator.RootAppDir, locator.AppUserModelId);
     });
-    private readonly List<(string Flavor, Border Face, Ellipse Dot, Border Line, Border Chip)> jamSwatches = [];
+    private readonly List<(string Flavor, SolidColorBrush Brush)> jamSwatches = [];
     private readonly HashSet<ContentDialog> jamDialogs = [];
 
     private void InitializeJamTheme()
     {
-        jamChoice = JamThemeChoice.Read(ThemePreferencePath);
+        jamChoice = ThemePreferencePath is { } path ? JamThemeChoice.Read(path) : JamThemeChoice.Default;
         jamSystemTheme = ThemeSettings.CreateForWindowId(AppWindow.Id);
         jamSystemTheme.Changed += JamSystemThemeChanged;
         UpdateJamTheme();
 
-        var modeHost = C<StackPanel>("ThemeModes");
+        var modeHost = C<Grid>("ThemeModes");
+        int column = 0;
         foreach (string mode in new[] { "dark", "light" })
         {
             string label = mode == "dark" ? "Dark" : "Light";
-            var button = ThemeRadio(label, "Appearance", jamChoice.Mode == mode);
+            var button = ThemeModeButton(label, jamChoice.Mode == mode);
+            Grid.SetColumn(button, column++);
             modeHost.Children.Add(button);
             button.Checked += (_, _) => SelectJamTheme(jamChoice with { Mode = mode });
         }
 
-        var choices = C<Grid>("ThemeChoices");
+        var picker = C<ComboBox>("ThemeFlavor");
         foreach (string flavor in JamThemeChoice.Flavors)
         {
             string label = char.ToUpperInvariant(flavor[0]) + flavor[1..];
-            var face = new Border
+            var swatch = new SolidColorBrush();
+            var dot = new Ellipse
             {
-                Height = 34, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1),
-                Padding = new Thickness(6), IsHitTestVisible = false,
-                Background = new SolidColorBrush(), BorderBrush = new SolidColorBrush()
+                Width = 13, Height = 13, Fill = swatch, Stroke = JamThemeBrushes.Border,
+                VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false
             };
-            AutomationProperties.SetAccessibilityView(face, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-            var sample = new Grid { ColumnSpacing = 5 };
-            sample.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
-            sample.ColumnDefinitions.Add(new ColumnDefinition());
-            sample.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(23) });
-            var dot = new Ellipse { Width = 14, Height = 14, Fill = new SolidColorBrush() };
-            var line = new Border { Height = 4, Background = new SolidColorBrush(), CornerRadius = new CornerRadius(2), VerticalAlignment = VerticalAlignment.Center };
-            var chip = new Border { Height = 12, Background = new SolidColorBrush(), CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Center };
-            Grid.SetColumn(line, 1);
-            Grid.SetColumn(chip, 2);
-            sample.Children.Add(dot);
-            sample.Children.Add(line);
-            sample.Children.Add(chip);
-            face.Child = sample;
-            jamSwatches.Add((flavor, face, dot, line, chip));
-            var button = ThemeRadio(label, "Flavor", jamChoice.Flavor == flavor, face);
-            choices.Children.Add(button);
-            button.Checked += (_, _) => SelectJamTheme(jamChoice with { Flavor = flavor });
+            AutomationProperties.SetAccessibilityView(dot, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            content.Children.Add(dot);
+            content.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+            var item = new ComboBoxItem { Content = content, Tag = flavor };
+            AutomationProperties.SetName(item, label);
+            jamSwatches.Add((flavor, swatch));
+            picker.Items.Add(item);
+            if (jamChoice.Flavor == flavor) picker.SelectedItem = item;
         }
-        ArrangeThemeChoices(choices, 3);
-        choices.SizeChanged += (_, args) => ArrangeThemeChoices(choices, args.NewSize.Width >= 390 ? 3 : args.NewSize.Width >= 255 ? 2 : 1);
+        picker.SelectionChanged += (_, _) =>
+        {
+            if (picker.SelectedItem is ComboBoxItem { Tag: string flavor })
+                SelectJamTheme(jamChoice with { Flavor = flavor });
+        };
+
+        var flavorRow = C<Grid>("ThemeFlavorRow");
+        var appearanceRow = C<Grid>("ThemeAppearanceRow");
+        C<StackPanel>("ThemeRows").SizeChanged += (_, args) =>
+        {
+            bool stacked = args.NewSize.Width < 375;
+            ArrangeThemeRow(flavorRow, picker, stacked);
+            ArrangeThemeRow(appearanceRow, modeHost, stacked);
+        };
         UpdateSwatches(jamSystemTheme.HighContrast);
     }
 
-    private RadioButton ThemeRadio(string label, string group, bool selected, Border? swatch = null)
+    private RadioButton ThemeModeButton(string label, bool selected)
     {
         var choice = new RadioButton
         {
-            Style = (Style)root.Resources["JamChoiceStyle"], GroupName = group, IsChecked = selected
+            Style = (Style)root.Resources["JamChoiceStyle"], GroupName = "Appearance", IsChecked = selected
         };
         AutomationProperties.SetName(choice, label);
-        var caption = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+        var caption = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, HorizontalAlignment = HorizontalAlignment.Center };
         caption.Children.Add(ThemeLabel(label));
         var check = new TextBlock { Text = "✓", Foreground = JamThemeBrushes.Accent, Opacity = 0, IsHitTestVisible = false };
         AutomationProperties.SetAccessibilityView(check, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         caption.Children.Add(check);
-        var content = new StackPanel { Spacing = 5 };
-        if (swatch is not null) content.Children.Add(swatch);
-        content.Children.Add(caption);
-        var card = new Border { Padding = new Thickness(8, 6, 8, 6), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Child = content };
+        var card = new Border { Padding = new Thickness(4, 3, 4, 3), CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), Child = caption };
         choice.Content = card;
         bool hovered = false;
         void Paint()
         {
             bool isSelected = choice.IsChecked == true;
-            card.Background = isSelected ? JamThemeBrushes.Raised : JamThemeBrushes.Surface;
-            card.BorderBrush = isSelected || hovered ? JamThemeBrushes.Accent : JamThemeBrushes.Border;
+            card.Background = isSelected || hovered ? JamThemeBrushes.Raised : JamThemeBrushes.Background;
+            card.BorderBrush = isSelected || hovered ? JamThemeBrushes.Accent : null;
             check.Opacity = isSelected ? 1 : 0;
         }
         choice.Checked += (_, _) => Paint();
@@ -115,19 +126,15 @@ public sealed partial class MainWindow
         TextWrapping = TextWrapping.Wrap
     };
 
-    private static void ArrangeThemeChoices(Grid choices, int columns)
+    private static void ArrangeThemeRow(Grid row, FrameworkElement control, bool stacked)
     {
-        if (choices.ColumnDefinitions.Count == columns) return;
-        choices.ColumnDefinitions.Clear();
-        choices.RowDefinitions.Clear();
-        for (int i = 0; i < columns; i++) choices.ColumnDefinitions.Add(new ColumnDefinition());
-        for (int i = 0; i < choices.Children.Count; i++)
-        {
-            if (i % columns == 0) choices.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var child = (FrameworkElement)choices.Children[i];
-            Grid.SetColumn(child, i % columns);
-            Grid.SetRow(child, i / columns);
-        }
+        int column = stacked ? 0 : 1;
+        if (Grid.GetColumn(control) == column) return;
+        row.ColumnDefinitions[1].Width = new GridLength(stacked ? 0 : 192);
+        row.ColumnSpacing = stacked ? 0 : 12;
+        row.RowSpacing = stacked ? 5 : 0;
+        Grid.SetColumn(control, column);
+        Grid.SetRow(control, stacked ? 1 : 0);
     }
 
     private void SelectJamTheme(JamThemeChoice choice)
@@ -135,7 +142,7 @@ public sealed partial class MainWindow
         if (closed || choice == jamChoice) return;
         jamChoice = choice;
         UpdateJamTheme();
-        choice.TrySave(ThemePreferencePath);
+        if (ThemePreferencePath is { } path) choice.TrySave(path);
     }
 
     private void JamSystemThemeChanged(ThemeSettings sender, object args) => DispatcherQueue.TryEnqueue(() =>
@@ -178,15 +185,8 @@ public sealed partial class MainWindow
 
     private void UpdateSwatches(bool highContrast)
     {
-        foreach (var (flavor, face, dot, line, chip) in jamSwatches)
-        {
-            var preview = jamPalettes[new(flavor, jamChoice.Mode)];
-            ((SolidColorBrush)face.Background).Color = highContrast ? JamThemeBrushes.Background.Color : JamThemeBrushes.FromRgb(preview.Background);
-            ((SolidColorBrush)face.BorderBrush).Color = highContrast ? JamThemeBrushes.Border.Color : JamThemeBrushes.FromRgb(preview.Border);
-            ((SolidColorBrush)dot.Fill).Color = highContrast ? JamThemeBrushes.Fill.Color : JamThemeBrushes.FromRgb(preview.Accent);
-            ((SolidColorBrush)line.Background).Color = highContrast ? JamThemeBrushes.Text.Color : JamThemeBrushes.FromRgb(preview.Muted);
-            ((SolidColorBrush)chip.Background).Color = highContrast ? JamThemeBrushes.Fill.Color : JamThemeBrushes.FromRgb(preview.Raised);
-        }
+        foreach (var (flavor, brush) in jamSwatches)
+            brush.Color = highContrast ? JamThemeBrushes.Fill.Color : JamThemeBrushes.FromRgb(jamPalettes[new(flavor, jamChoice.Mode)].Accent);
     }
 
     private async Task<ContentDialogResult> ShowJamDialogAsync(ContentDialog dialog)

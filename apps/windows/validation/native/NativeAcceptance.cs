@@ -21,6 +21,14 @@ namespace Music.App;
 internal static partial class NativeAcceptance
 {
     internal static bool IsRequested => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MUSIC_NATIVE_ACCEPTANCE_STAGE"));
+    internal static string? ThemePreferencePath
+    {
+        get
+        {
+            string? directory = Environment.GetEnvironmentVariable("MUSIC_NATIVE_ACCEPTANCE_DIRECTORY");
+            return string.IsNullOrWhiteSpace(directory) ? null : Path.Combine(directory, "theme-choice");
+        }
+    }
     internal static Uri MediaUri => new(Path.GetFullPath(Environment.GetEnvironmentVariable("MUSIC_NATIVE_ACCEPTANCE_MEDIA") ?? throw new InvalidOperationException()));
     internal const string ProfileId = "native-acceptance-disposable-profile";
     internal const string Password = "native-acceptance-fixture-only";
@@ -111,6 +119,45 @@ public sealed partial class MainWindow
         text.ActualWidth > 0 && text.ActualHeight > 0 && (text.Text.StartsWith("Fixture", StringComparison.Ordinal) || text.Text.StartsWith("Native fixture", StringComparison.Ordinal)));
     private void NativeInvoke(string name) => ((IInvokeProvider)new ButtonAutomationPeer(C<Button>(name)).GetPattern(PatternInterface.Invoke)).Invoke();
 
+    private async Task NativeCheckThemePickerAsync(Dictionary<string, bool> checks)
+    {
+        var picker = C<ComboBox>("ThemeFlavor");
+        var modes = C<Grid>("ThemeModes").Children.OfType<RadioButton>().ToArray();
+        var choices = picker.Items.OfType<ComboBoxItem>().ToArray();
+        await NativeAcceptance.WaitAsync(() => picker.ActualHeight > 0 && modes.All(mode => mode.ActualHeight > 0));
+        NativeRequire(checks, "themeControls", choices.Select(item => item.Tag).SequenceEqual(JamThemeChoice.Flavors) &&
+            modes.Select(AutomationProperties.GetName).SequenceEqual(new[] { "Dark", "Light" }) &&
+            Equals(((ComboBoxItem)picker.SelectedItem).Tag, jamChoice.Flavor));
+
+        var initial = jamChoice;
+        var initialFlavor = picker.SelectedItem;
+        var initialMode = modes.Single(mode => mode.IsChecked == true);
+        var secondFlavor = choices.First(choice => !Equals(choice.Tag, initial.Flavor));
+        var secondMode = modes.Single(mode => mode != initialMode);
+        var disclosure = (IExpandCollapseProvider)new ComboBoxAutomationPeer(picker).GetPattern(PatternInterface.ExpandCollapse);
+        try
+        {
+            disclosure.Expand();
+            await NativeAcceptance.WaitAsync(() => picker.IsDropDownOpen && secondFlavor.ActualHeight > 0);
+            disclosure.Collapse();
+            await NativeAcceptance.WaitAsync(() => !picker.IsDropDownOpen);
+            NativeRequire(checks, "themeDismissalKeepsChoice", jamChoice == initial);
+            picker.SelectedItem = secondFlavor;
+            NativeRequire(checks, "themeFlavorIndependent", Equals(secondFlavor.Tag, jamChoice.Flavor) &&
+                jamChoice.Mode == initial.Mode && initialMode.IsChecked == true);
+            secondMode.IsChecked = true;
+            NativeRequire(checks, "themeAppearanceIndependent", jamChoice.Mode != initial.Mode &&
+                Equals(secondFlavor.Tag, jamChoice.Flavor) && Equals(picker.SelectedItem, secondFlavor));
+            NativeRequire(checks, "themeChoicePersisted", ThemePreferencePath is { } path && JamThemeChoice.Read(path) == jamChoice);
+        }
+        finally
+        {
+            if (picker.IsDropDownOpen) disclosure.Collapse();
+            picker.SelectedItem = initialFlavor;
+            initialMode.IsChecked = true;
+        }
+    }
+
     private void NativeCheckPlayerTitleLayout(Dictionary<string, bool> checks)
     {
         var composition = C<Grid>("PlayerComposition");
@@ -173,7 +220,7 @@ public sealed partial class MainWindow
     internal async Task RunNativeAcceptanceAsync()
     {
         string requested = Environment.GetEnvironmentVariable("MUSIC_NATIVE_ACCEPTANCE_STAGE") ?? "invalid";
-        string stage = requested is "seed" or "restore" ? requested : "invalid";
+        string stage = requested is "seed" or "restore" or "theme" ? requested : "invalid";
         string? directory = Environment.GetEnvironmentVariable("MUSIC_NATIVE_ACCEPTANCE_DIRECTORY");
         var checks = new Dictionary<string, bool>();
         string status = "failed", category = "configuration";
@@ -181,7 +228,7 @@ public sealed partial class MainWindow
         string? mediaStatus = null;
         try
         {
-            if (stage == "invalid" || string.IsNullOrWhiteSpace(directory) || !File.Exists(NativeAcceptance.MediaUri.LocalPath)) throw new InvalidOperationException();
+            if (stage == "invalid" || string.IsNullOrWhiteSpace(directory) || (stage != "theme" && !File.Exists(NativeAcceptance.MediaUri.LocalPath))) throw new InvalidOperationException();
             category = "shell";
             await NativeAcceptance.WaitAsync(() => root.IsLoaded && initialized);
             root.UpdateLayout();
@@ -195,6 +242,14 @@ public sealed partial class MainWindow
             NativeRequire(checks, "sharedUpdatesPanel", updateLabels.Count(t => t == $"Current Version: {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}") == 1 &&
                 updateLabels.Contains("Not checked yet") && NativeTree(updatesHost).OfType<Button>().Any(b =>
                     Equals(b.Content, "Check for updates") && b.IsEnabled && b.ActualWidth > 0));
+            category = "theme-picker";
+            await NativeCheckThemePickerAsync(checks);
+            if (stage == "theme")
+            {
+                status = "passed";
+                category = "none";
+                return;
+            }
             category = "profile-vault";
             profiles = new ProfileStore();
             var profile = profiles.ReadProfile();
@@ -399,14 +454,14 @@ public sealed partial class MainWindow
         {
             try
             {
-                if (stage == "restore")
+                if (stage == "restore" && !string.IsNullOrWhiteSpace(directory))
                 {
                     checks["vaultCleanup"] = NativeCleanupFixtureCredential();
                     if (!checks["vaultCleanup"] && status == "passed") { status = "failed"; category = "fixture-vault-cleanup"; }
                 }
                 if (!string.IsNullOrWhiteSpace(directory))
                 {
-                    if (!mediaWritten) NativeAcceptance.Write(directory, stage + "-media-result.json", stage, "skipped", "prerequisite-failed", new Dictionary<string, bool> { ["audibleOutputVerified"] = false });
+                    if (!mediaWritten && stage != "theme") NativeAcceptance.Write(directory, stage + "-media-result.json", stage, "skipped", "prerequisite-failed", new Dictionary<string, bool> { ["audibleOutputVerified"] = false });
                     NativeAcceptance.Write(directory, stage + "-result.json", stage, status, category, checks, mediaStatus);
                     await Task.Delay(5000); // Bounded screenshot window for installed-app orchestration.
                 }
