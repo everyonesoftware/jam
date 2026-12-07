@@ -317,7 +317,11 @@ class NativeFlowTest {
         compose.onNodeWithTag("rating-4").performClick()
         compose.waitUntil(15_000) { graph.session.value?.queue?.getOrNull(graph.session.value!!.index)?.userRating == 4 }
         compose.onNodeWithTag("rating-4").assertIsSelected()
-        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithTag("rating-4").performClick()
+        compose.waitUntil(15_000) { graph.session.value?.queue?.getOrNull(graph.session.value!!.index)?.userRating == 0 }
+        compose.onNodeWithTag("rating-4").performClick()
+        compose.waitUntil(15_000) { graph.session.value?.queue?.getOrNull(graph.session.value!!.index)?.userRating == 4 }
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
         capture("native-player")
         Assert.assertEquals(4, ratings[original.queue[original.index].id])
 

@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,7 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.StarBorder
+
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -48,9 +47,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
+
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -61,8 +58,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+
 import coil.compose.AsyncImage
 import com.everyonesoftware.audio.R
 import com.everyonesoftware.audio.data.Album
@@ -806,9 +802,7 @@ private fun Player(state: AudioUiState, actions: AudioUiActions, artworkUrl: (St
         }
         return
     }
-    var showRating by rememberSaveable(session.connectionId, song.id) { mutableStateOf(false) }
     var showOutput by rememberSaveable { mutableStateOf(false) }
-    var attemptedRating by rememberSaveable(session.connectionId, song.id) { mutableStateOf<Int?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scrollFallback = maxHeight < 580.dp || LocalDensity.current.fontScale > 1.3f
         Column(if (scrollFallback) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -820,21 +814,16 @@ private fun Player(state: AudioUiState, actions: AudioUiActions, artworkUrl: (St
             Box(if (scrollFallback) Modifier.fillMaxWidth().height(140.dp) else Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     val side = minOf(maxHeight, maxWidth)
-                    Artwork(song.coverArtId, artworkUrl, Modifier.size(side))
-                }
-            }
-            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f)) {
-                    SavedTitle(song.title, song.id in state.storage.downloadedSongs, MaterialTheme.typography.headlineMedium, maxLines = if (scrollFallback) 5 else 2)
-                    Text(song.artist, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                SongDeviceMenu(state, actions, song)
-                OutlinedButton({ showRating = true }, Modifier.width(64.dp).heightIn(min = 64.dp).testTag("player-rating").semantics { contentDescription = "Rate song, ${if (song.userRating == 0) "not rated" else "${song.userRating} of 5 stars"}" }, contentPadding = PaddingValues(4.dp), shape = RoundedCornerShape(12.dp)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(if (song.userRating > 0) Icons.Default.Star else Icons.Outlined.StarBorder, null)
-                        Text(if (state.ratingBusy) "…" else if (song.userRating > 0) "${song.userRating}/5" else "Rate", style = MaterialTheme.typography.bodySmall)
+                    key(session.connectionId, song.id) {
+                        PlayerArtworkActions(state, actions, song, Modifier.size(side)) {
+                            Artwork(song.coverArtId, artworkUrl, Modifier.matchParentSize())
+                        }
                     }
                 }
+            }
+            Column(Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("player-metadata")) {
+                Text(song.title, style = MaterialTheme.typography.headlineMedium, maxLines = if (scrollFallback) 5 else 2, overflow = TextOverflow.Ellipsis)
+                Text(song.artist, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Column {
                 var seeking by remember(song.id) { mutableStateOf<Float?>(null) }
@@ -872,7 +861,7 @@ private fun Player(state: AudioUiState, actions: AudioUiActions, artworkUrl: (St
             ErrorMessage(state.error)
         }
     }
-    if (showRating) RatingDialog(song.title, song.artist, song.userRating, state.ratingBusy, state.ratingError, attemptedRating, onRate = { attemptedRating = it; actions.rateSong(it) }, onClose = { showRating = false })
+
     if (showOutput) MediaOutputSheet(state.mediaOutput, actions, onClose = { showOutput = false })
 }
 
@@ -895,35 +884,6 @@ internal fun outputDeviceIcon(kind: OutputDeviceKind?): ImageVector = when (kind
 private fun timeLabel(milliseconds: Long): String {
     val seconds = milliseconds / 1000
     return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
-}
-
-@Composable
-private fun RatingDialog(title: String, artist: String, confirmed: Int, busy: Boolean, error: String?, attempted: Int?, onRate: (Int) -> Unit, onClose: () -> Unit) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth().padding(12.dp).widthIn(max = 420.dp).onPreviewKeyEvent { if (it.key == Key.Escape) { onClose(); true } else false }, shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Rate this song", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Hint(artist)
-                Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    (1..5).forEach { rating ->
-                        Surface(Modifier.weight(1f), color = if (rating == confirmed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, if (rating == confirmed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)) {
-                            Box(Modifier.widthIn(min = 48.dp).heightIn(min = 68.dp).testTag("rating-$rating").selectable(selected = rating == confirmed, enabled = !busy, role = Role.RadioButton, onClick = { onRate(rating) }).semantics { contentDescription = "$rating ${if (rating == 1) "star" else "stars"}" }, contentAlignment = Alignment.Center) {
-                                Icon(if (rating <= confirmed) Icons.Default.Star else Icons.Outlined.StarBorder, null, Modifier.size(30.dp), tint = if (rating <= confirmed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-                if (busy) Text("Saving rating…", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
-                ErrorMessage(error)
-                if (error != null && attempted != null) TextButton({ onRate(attempted) }, enabled = !busy) { Text("Retry") }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({ onRate(0) }, enabled = !busy && confirmed > 0) { Text("Clear rating", style = MaterialTheme.typography.bodyMedium) }
-                    Button(onClose, Modifier.heightIn(min = 52.dp)) { Text("Done") }
-                }
-            }
-        }
-    }
 }
 
 @Composable

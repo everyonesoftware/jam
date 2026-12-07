@@ -1176,22 +1176,73 @@ class AudioScreensTest {
         }
     }
 
-    @Test fun ratingModalHasFiveLargeRadioTargetsAndDoneClosesWithoutSaving() {
+    @Test fun playerArtworkControlsUseOppositeBottomCornersAndLeaveMetadataFullWidth() {
+        render(playerState())
+        fun bounds(tag: String) = compose.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val art = bounds("player-artwork")
+        val save = bounds("player-save")
+        val rating = bounds("player-rating")
+        val metadata = bounds("player-metadata")
+        assertTrue(save.left >= art.left && rating.right <= art.right && save.right <= rating.left)
+        assertTrue(save.center.x < art.center.x && rating.center.x > art.center.x)
+        assertTrue(save.bottom == rating.bottom && rating.bottom <= art.bottom && rating.center.y > art.center.y)
+        assertTrue(metadata.top >= art.bottom && metadata.width >= art.width)
+    }
+
+    @Test fun playerCanStillAddTheCurrentSongToAPlaylist() {
+        render(playerState())
+        val song = session.queue.single()
+        compose.onNodeWithContentDescription("More actions for ${song.title}").performClick()
+        compose.onNodeWithText("Add to Playlist").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf(PlaylistSource(PlaylistSourceKind.SONG, song.id, song.title)), actions.playlistSources) }
+    }
+
+    @Test fun artworkSaveFlyoutShowsOnlyTheActionForTheCurrentStorageState() {
+        val state = mutableStateOf(playerState())
+        val song = session.queue.single()
+        compose.setContent { AudioTheme { AudioApp(state.value, actions, artworkUrl = { null }) } }
+        compose.onNodeWithContentDescription("Save options, Streaming").performClick()
+        compose.onNodeWithText("Streaming").assertIsDisplayed()
+        compose.onNodeWithText("Remove from Device").assertDoesNotExist()
+        compose.onNodeWithText("Save to Device").assertIsEnabled().performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(listOf(song)), actions.downloads)
+            state.value = state.value.copy(storage = state.value.storage.copy(downloadedSongs = setOf(song.id), explicitDownloads = setOf(song.id)))
+        }
+        compose.onNodeWithContentDescription("Save options, Saved to Device").performClick()
+        compose.onNodeWithText("Saved to Device").assertIsDisplayed()
+        compose.onNodeWithText("Save to Device").assertDoesNotExist()
+        compose.onNodeWithText("Remove from Device").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf(song.id), actions.removedDownloads) }
+    }
+
+    @Test fun artworkCanSaveACollectionOwnedSongIndependently() {
+        val song = session.queue.single()
+        val state = playerState()
+        render(state.copy(storage = state.storage.copy(downloadedSongs = setOf(song.id))))
+        compose.onNodeWithContentDescription("Save options, Saved to Device").performClick()
+        compose.onNodeWithText("Saved to Device").assertIsDisplayed()
+        compose.onNodeWithText("Remove from Device").assertDoesNotExist()
+        compose.onNodeWithText("Save to Device").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf(listOf(song)), actions.downloads) }
+    }
+
+    @Test fun ratingFlyoutHasFiveLargeRadioTargetsAndBackClosesWithoutSaving() {
         render(playerState())
         compose.onNodeWithTag("player-rating").assertIsDisplayed().performClick()
-        compose.onNodeWithTag("player-queue").assertIsDisplayed()
-        compose.onNodeWithTag("settings-gear").assertIsDisplayed()
-        compose.onNodeWithText("Change playlist").assertDoesNotExist()
-        compose.onNodeWithText("READY TO RESUME").assertDoesNotExist()
-        compose.onNodeWithText("Tap a star to save to Navidrome. Clear removes your song rating.").assertDoesNotExist()
+        compose.onNodeWithTag("player-rating-flyout").assertIsDisplayed()
+        compose.onNodeWithText("Rating").assertIsDisplayed()
+        compose.onNodeWithText("Rate this song").assertDoesNotExist()
+        compose.onNodeWithText("Done").assertDoesNotExist()
+        compose.onNodeWithText("Clear rating").assertDoesNotExist()
         (1..5).forEach { value ->
             compose.onNodeWithTag("rating-$value")
                 .assertIsDisplayed()
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
                 .assertWidthIsAtLeast(48.dp)
-                .assertHeightIsAtLeast(64.dp)
+                .assertHeightIsAtLeast(48.dp)
         }
-        compose.onNodeWithText("Done").performClick()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
         compose.onNodeWithTag("rating-1").assertDoesNotExist()
         compose.onNodeWithTag("player-rating").assertIsDisplayed()
         compose.runOnIdle { assertEquals(emptyList<Int>(), actions.ratings) }
@@ -1207,10 +1258,10 @@ class AudioScreensTest {
         }
     }
 
-    @Test fun clearRatingSendsZeroToParent() {
+    @Test fun tappingTheSelectedStarSendsZeroToParent() {
         render(playerState())
         compose.onNodeWithTag("player-rating").performClick()
-        compose.onNodeWithText("Clear rating").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("rating-2").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf(0), actions.ratings) }
     }
 
@@ -1221,7 +1272,7 @@ class AudioScreensTest {
         compose.onNodeWithTag("rating-4").performClick()
         compose.runOnIdle { state.value = state.value.copy(ratingBusy = true) }
         (1..5).forEach { compose.onNodeWithTag("rating-$it").assertIsNotEnabled() }
-        compose.onNodeWithText("Clear rating").assertIsNotEnabled()
+        compose.onNodeWithText("Saving rating…").assertIsDisplayed()
         compose.runOnIdle {
             state.value = state.value.copy(ratingBusy = false, ratingError = "Test rating save failed")
         }
@@ -1302,6 +1353,12 @@ class AudioScreensTest {
         val repeatToggles = mutableListOf<RepeatScope>()
         override fun toggleRepeat(scope: RepeatScope, session: ListeningSession) { repeatToggles += scope }
         override fun rateSong(rating: Int) { ratings += rating }
+        val downloads = mutableListOf<List<Song>>()
+        val removedDownloads = mutableListOf<String>()
+        override fun downloadSongs(songs: List<Song>) { downloads += songs }
+        override fun removeDownload(songId: String) { removedDownloads += songId }
+        val playlistSources = mutableListOf<PlaylistSource>()
+        override fun choosePlaylist(origin: DeviceActionPage, source: PlaylistSource) { playlistSources += source }
         override fun clearError() = Unit
         override fun switchConnection(id: String) = Unit
     }
