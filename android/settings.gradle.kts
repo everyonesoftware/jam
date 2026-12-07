@@ -13,6 +13,7 @@ dependencyResolutionManagement {
             exclusiveContent {
                 forRepository { maven { url = uri(candidate) } }
                 filter {
+                    includeModule("net.everyonesoftware.android", "apk-transfer")
                     includeModule("net.everyonesoftware.android", "updates-ui")
                     includeModule("net.everyonesoftware.android", "launcher-icons")
                 }
@@ -26,6 +27,7 @@ dependencyResolutionManagement {
             exclusiveContent {
                 forRepository { maven { url = endpoint } }
                 filter {
+                    includeModule("net.everyonesoftware.android", "apk-transfer")
                     includeModule("net.everyonesoftware.android", "launcher-icons")
                     includeModule("net.everyonesoftware.android", "updates-ui")
                 }
