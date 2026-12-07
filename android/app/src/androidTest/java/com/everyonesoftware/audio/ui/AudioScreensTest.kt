@@ -5,6 +5,7 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -32,9 +33,11 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onRoot
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.test.platform.app.InstrumentationRegistry
@@ -1213,9 +1216,11 @@ class AudioScreensTest {
 
     @Test fun ratingFlyoutHasFiveLargeRadioTargetsAndBackClosesWithoutSaving() {
         render(playerState())
+        val anchor = compose.onNodeWithTag("player-rating").fetchSemanticsNode().boundsInRoot
+        val artwork = compose.onNodeWithTag("player-artwork").fetchSemanticsNode().boundsInRoot
         compose.onNodeWithTag("player-rating").assertIsDisplayed().performClick()
         compose.onNodeWithTag("player-rating-flyout").assertIsDisplayed()
-        compose.onNodeWithText("Rating").assertIsDisplayed()
+        compose.onNodeWithText("Rating").assertDoesNotExist()
         compose.onNodeWithText("Rate this song").assertDoesNotExist()
         compose.onNodeWithText("Done").assertDoesNotExist()
         compose.onNodeWithText("Clear rating").assertDoesNotExist()
@@ -1226,10 +1231,94 @@ class AudioScreensTest {
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
         }
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+
+        val first = compose.onNodeWithTag("rating-1").fetchSemanticsNode().boundsInRoot
+        val fifth = compose.onNodeWithTag("rating-5").fetchSemanticsNode().boundsInRoot
+        assertEquals(anchor.center.y, first.center.y, 1f)
+        assertEquals(anchor.center.y, fifth.center.y, 1f)
+        assertEquals(anchor.right, fifth.right, 1f)
+        assertTrue(first.left >= artwork.left && first.right < fifth.left)
+        compose.runOnIdle { backDispatcher.onBackPressed() }
         compose.onNodeWithTag("rating-1").assertDoesNotExist()
         compose.onNodeWithTag("player-rating").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(emptyList<Int>(), actions.ratings) }
+        compose.runOnIdle {
+            assertEquals(emptyList<Int>(), actions.ratings)
+            assertEquals(emptyList<Screen>(), actions.screens)
+        }
+    }
+
+    @Test fun ratingFlyoutDoesNotConsumeTheFirstOutsideTap() {
+        render(playerState())
+        compose.onNodeWithTag("player-rating").performTouchInput { click() }
+        compose.onNodeWithTag("rating-4").performTouchInput { click() }
+        compose.onNodeWithTag("rating-4").assertIsDisplayed()
+        compose.onNodeWithTag("player-metadata").performTouchInput { click() }
+        compose.onNodeWithTag("rating-4").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, actions.nextCalls) }
+
+        compose.onNodeWithTag("player-rating").performTouchInput { click() }
+        compose.onNodeWithTag("player-next").performTouchInput { click() }
+        compose.onNodeWithTag("rating-4").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(listOf(4), actions.ratings)
+            assertEquals(1, actions.nextCalls)
+        }
+    }
+
+    @Test fun compactPlayerKeepsRatingTargetsOnArtworkWithAnError() {
+        val state = mutableStateOf(playerState())
+        compose.setContent { Box(Modifier.size(width = 320.dp, height = 540.dp)) { AudioTheme { AudioApp(state.value, actions) { null } } } }
+        val art = compose.onNodeWithTag("player-artwork").fetchSemanticsNode().boundsInRoot
+        val anchor = compose.onNodeWithTag("player-rating").fetchSemanticsNode().boundsInRoot
+        assertTrue(anchor.right <= art.right && anchor.bottom <= art.bottom)
+        compose.onNodeWithTag("player-rating").performClick()
+        compose.onNodeWithTag("rating-4").performClick()
+        compose.runOnIdle {
+            state.value = state.value.copy(ratingError = "The server could not save your rating. Check the connection and try again.")
+        }
+        (1..5).forEach { value ->
+            val star = compose.onNodeWithTag("rating-$value").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+                .fetchSemanticsNode().boundsInRoot
+            assertEquals(anchor.center.y, star.center.y, 1f)
+            assertTrue(star.left >= art.left && star.right <= art.right)
+        }
+        compose.onNodeWithText("Retry").performScrollTo().assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf(4, 4), actions.ratings) }
+        compose.onNodeWithContentDescription("More actions for ${song.title}").performTouchInput { click() }
+        compose.onNodeWithText("Add to Playlist").assertIsDisplayed()
+        compose.onNodeWithTag("player-rating-flyout").assertDoesNotExist()
+    }
+
+    @Test fun exposedArtworkDismissesRatingWhileTheSaveMessageIsVisible() {
+        val state = mutableStateOf(playerState())
+        compose.setContent { AudioTheme { AudioApp(state.value, actions) { null } } }
+        compose.onNodeWithTag("player-rating").performClick()
+        compose.onNodeWithTag("rating-4").performClick()
+        compose.runOnIdle { state.value = state.value.copy(ratingBusy = true) }
+        val art = compose.onNodeWithTag("player-artwork")
+        val artBounds = art.fetchSemanticsNode().boundsInRoot
+        val firstStar = compose.onNodeWithTag("rating-1").fetchSemanticsNode().boundsInRoot
+        val saving = compose.onNodeWithText("Saving rating…").fetchSemanticsNode().boundsInRoot
+        assertTrue(firstStar.center.x < saving.left)
+        art.performTouchInput { click(Offset(firstStar.center.x - artBounds.left, saving.center.y - artBounds.top)) }
+        compose.onNodeWithTag("player-rating-flyout").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf(4), actions.ratings) }
+    }
+
+    @Test fun ratingChoicesCannotBeTappedBeforeTheRailRevealsThem() {
+        render(playerState())
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithTag("player-rating").performClick()
+            compose.mainClock.advanceTimeBy(48)
+            compose.onNodeWithTag("rating-1").assertIsNotEnabled().performTouchInput { click() }
+            compose.runOnIdle { assertTrue(actions.ratings.isEmpty()) }
+            compose.mainClock.advanceTimeBy(300)
+            compose.onNodeWithTag("rating-1").assertIsEnabled().performTouchInput { click() }
+            compose.runOnIdle { assertEquals(listOf(1), actions.ratings) }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     @Test fun tappingRatingCallsParentWithoutMutatingTheSessionSong() {

@@ -321,7 +321,10 @@ class NativeFlowTest {
         compose.waitUntil(15_000) { graph.session.value?.queue?.getOrNull(graph.session.value!!.index)?.userRating == 0 }
         compose.onNodeWithTag("rating-4").performClick()
         compose.waitUntil(15_000) { graph.session.value?.queue?.getOrNull(graph.session.value!!.index)?.userRating == 4 }
+        compose.onNodeWithTag("rating-4").assertIsSelected()
+        capture("native-player-rating-expanded")
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithContentDescription("Rate song, 4 of 5 stars").assertIsDisplayed()
         capture("native-player")
         Assert.assertEquals(4, ratings[original.queue[original.index].id])
 
@@ -389,6 +392,17 @@ class NativeFlowTest {
         graph.songCache.setSettings(settings)
         compose.waitForIdle()
         Assert.assertFalse("Leaving offline resumed a paused session", graph.playback.value.playing)
+        if (!preserveFixture) {
+            compose.onNodeWithTag("player-rating").performTouchInput { click() }
+            compose.onNodeWithTag("rating-4").assertIsSelected()
+            compose.onNodeWithTag("player-next").performTouchInput { click() }
+            compose.waitUntil(10_000) { graph.session.value?.index == original.index + 1 }
+            compose.onNodeWithTag("player-rating-flyout").assertDoesNotExist()
+            val advanced = graph.session.value!!
+            Assert.assertEquals(original.queueId, advanced.queueId)
+            Assert.assertEquals(4, advanced.queue[original.index].userRating)
+            Assert.assertEquals(ratings[advanced.queue[advanced.index].id] ?: 0, advanced.queue[advanced.index].userRating)
+        }
         if (preserveFixture) {
             // Paused playback is published before the asynchronous progress write finishes.
             // Capture the final position, not the earlier seek target, for exact cold restore.

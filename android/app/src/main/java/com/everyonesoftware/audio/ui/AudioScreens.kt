@@ -14,6 +14,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -47,8 +49,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -74,12 +82,15 @@ import kotlin.math.sin
 @Composable
 fun AudioApp(state: AudioUiState, actions: AudioUiActions, artworkUrl: (String?) -> String?) {
     val home = if (state.connection != null) Screen.PLAYLISTS else Screen.WELCOME
+    val session = state.session
+    var ratingOpen by remember(state.screen, session?.connectionId, session?.queueId, session?.index,
+        session?.queue?.getOrNull(session.index)?.id) { mutableStateOf(false) }
     val playlistSnackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.playlistNotice) {
         state.playlistNotice?.let { playlistSnackbar.showSnackbar(it); actions.clearPlaylistNotice() }
     }
     BackHandler(enabled = state.screen != Screen.WELCOME && state.screen != Screen.PLAYLISTS) {
-        actions.showScreen(state.backDestination)
+        if (ratingOpen) ratingOpen = false else actions.showScreen(state.backDestination)
     }
     CompositionLocalProvider(LocalSettings provides SettingsAffordance(state.updates.release != null) { actions.showScreen(Screen.SETTINGS) }) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -94,7 +105,7 @@ fun AudioApp(state: AudioUiState, actions: AudioUiActions, artworkUrl: (String?)
                 }
                 RefreshablePage(state, actions, Modifier.weight(1f).fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 18.dp)) {
+                    .padding(horizontal = if (state.screen == Screen.PLAYER) 0.dp else 18.dp)) {
                     when (state.screen) {
                         Screen.WELCOME -> Welcome(actions)
                         Screen.CONNECT -> Connect(state, actions, home)
@@ -108,7 +119,7 @@ fun AudioApp(state: AudioUiState, actions: AudioUiActions, artworkUrl: (String?)
                         Screen.PLAYLIST -> PlaylistDetails(state, actions, artworkUrl)
                         Screen.SEARCH -> Search(state, actions, artworkUrl)
                         Screen.ALBUM -> AlbumDetails(state, actions, artworkUrl)
-                        Screen.PLAYER -> Player(state, actions, artworkUrl)
+                        Screen.PLAYER -> Player(state, actions, artworkUrl, ratingOpen) { ratingOpen = it }
                         Screen.SETTINGS -> Settings(state, actions)
                         Screen.QUEUE -> Queue(state, actions, artworkUrl)
                         Screen.OFFLINE -> OfflineSongs(state, actions, artworkUrl)
@@ -790,11 +801,11 @@ private fun AlbumDetails(state: AudioUiState, actions: AudioUiActions, artworkUr
 }
 
 @Composable
-private fun Player(state: AudioUiState, actions: AudioUiActions, artworkUrl: (String?) -> String?) {
+private fun Player(state: AudioUiState, actions: AudioUiActions, artworkUrl: (String?) -> String?, ratingOpen: Boolean, setRatingOpen: (Boolean) -> Unit) {
     val session = state.session
     val song = session?.queue?.getOrNull(session.index)
     if (session == null || song == null) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
             Header("Now playing", back = { actions.showScreen(Screen.PLAYLISTS) })
             Text("Choose something to listen to", style = MaterialTheme.typography.headlineMedium)
             ErrorMessage(state.error)
@@ -803,7 +814,32 @@ private fun Player(state: AudioUiState, actions: AudioUiActions, artworkUrl: (St
         return
     }
     var showOutput by rememberSaveable { mutableStateOf(false) }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    var ratingRailCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var ratingFeedbackCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var playerCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val updateRatingOpen by rememberUpdatedState(setRatingOpen)
+    fun dismissRating() { updateRatingOpen(false) }
+    fun insideRating(point: Offset) = ratingRailCoordinates?.takeIf { it.isAttached }?.boundsInRoot()?.contains(point) == true ||
+        ratingFeedbackCoordinates?.takeIf { it.isAttached }?.boundsInRoot()?.contains(point) == true
+    val outsideRatingTap = if (ratingOpen) Modifier.pointerInput(session.connectionId, session.queueId, session.index, song.id) {
+        // Observe the pointer without consuming it or placing a layer above the player controls.
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+            val coordinates = playerCoordinates?.takeIf { it.isAttached } ?: return@awaitEachGesture
+            if (insideRating(coordinates.localToRoot(down.position))) return@awaitEachGesture
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Final)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (event.changes.size != 1 || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                if (change.changedToUpIgnoreConsumed()) {
+                    if (coordinates.isAttached && !insideRating(coordinates.localToRoot(change.position))) dismissRating()
+                    break
+                }
+            }
+        }
+    } else Modifier
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { playerCoordinates = it }.then(outsideRatingTap)
+        .padding(horizontal = 18.dp)) {
         val scrollFallback = maxHeight < 580.dp || LocalDensity.current.fontScale > 1.3f
         Column(if (scrollFallback) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -814,10 +850,13 @@ private fun Player(state: AudioUiState, actions: AudioUiActions, artworkUrl: (St
             Box(if (scrollFallback) Modifier.fillMaxWidth().height(140.dp) else Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     val side = minOf(maxHeight, maxWidth)
-                    key(session.connectionId, song.id) {
-                        PlayerArtworkActions(state, actions, song, Modifier.size(side)) {
-                            Artwork(song.coverArtId, artworkUrl, Modifier.matchParentSize())
-                        }
+                    // Letterbox on short viewports so all five targets remain on the artwork surface.
+                    val frameWidth = maxOf(side, PlayerRatingMinArtworkWidth).coerceAtMost(maxWidth)
+                    PlayerArtworkActions(state, actions, song, ratingOpen, { updateRatingOpen(true) },
+                        onRailPositioned = { ratingRailCoordinates = it },
+                        onFeedbackPositioned = { ratingFeedbackCoordinates = it },
+                        modifier = Modifier.size(frameWidth, side)) {
+                        Artwork(song.coverArtId, artworkUrl, Modifier.matchParentSize().testTag("player-artwork"))
                     }
                 }
             }
@@ -832,17 +871,17 @@ private fun Player(state: AudioUiState, actions: AudioUiActions, artworkUrl: (St
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Hint(timeLabel((seeking?.toLong() ?: state.positionMs).coerceAtLeast(0))); Hint(timeLabel(duration)) }
             }
             Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).testTag("player-transport"), horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                PlayerSkip(Icons.Default.SkipPrevious, "Previous track", "player-previous", actions::previous)
-                FilledIconButton(actions::togglePlay, Modifier.size(width = 76.dp, height = 72.dp).testTag("player-toggle"), shape = RoundedCornerShape(24.dp)) {
+                PlayerSkip(Icons.Default.SkipPrevious, "Previous track", "player-previous") { dismissRating(); actions.previous() }
+                FilledIconButton({ dismissRating(); actions.togglePlay() }, Modifier.size(width = 76.dp, height = 72.dp).testTag("player-toggle"), shape = RoundedCornerShape(24.dp)) {
                     Icon(if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (state.playing) "Pause" else "Resume playback", Modifier.size(34.dp))
                 }
-                PlayerSkip(Icons.Default.SkipNext, "Next track", "player-next", actions::next)
+                PlayerSkip(Icons.Default.SkipNext, "Next track", "player-next") { dismissRating(); actions.next() }
             }
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val device = state.mediaOutput.selected
                 val label = device?.name ?: "Choose device"
                 Box(Modifier.weight(1f)) {
-                    TextButton({ actions.refreshMediaOutputs(); showOutput = true }, Modifier.heightIn(min = 52.dp).testTag("player-output").semantics { contentDescription = "Choose output, $label" }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    TextButton({ dismissRating(); actions.refreshMediaOutputs(); showOutput = true }, Modifier.heightIn(min = 52.dp).testTag("player-output").semantics { contentDescription = "Choose output, $label" }, contentPadding = PaddingValues(horizontal = 4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(outputDeviceIcon(device?.kind), null)
                             Column(Modifier.weight(1f, fill = false)) {
