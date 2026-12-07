@@ -10,6 +10,20 @@ public sealed partial class MainWindow
     private void InitializePlayerControls()
     {
         JamThemeBrushes.StyleFilledButton(C<Button>("PlayButton"));
+        var queueButton = C<Button>("QueueButton");
+        var queueLabel = C<TextBlock>("QueueButtonLabel");
+        var transport = C<Grid>("PlayerTransportRow");
+        var leading = C<Grid>("PlayerTransportLeading");
+        C<Grid>("PlayerComposition").SizeChanged += (_, args) =>
+        {
+            bool compact = args.NewSize.Width < 704;
+            queueLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            queueButton.Width = compact ? 52 : double.NaN;
+            // Cap the metadata's measured width before its natural text size can push Queue out of the footer.
+            double remaining = args.NewSize.Width - transport.ColumnDefinitions[1].Width.Value - 2 * transport.ColumnSpacing;
+            double trailing = Math.Max(remaining / 2, transport.ColumnDefinitions[2].MinWidth);
+            leading.MaxWidth = Math.Max(0, remaining - trailing);
+        };
         var slider = C<Slider>("SeekSlider");
         slider.Loaded += (_, _) =>
         {

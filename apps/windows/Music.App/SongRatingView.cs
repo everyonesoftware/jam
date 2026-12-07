@@ -22,15 +22,16 @@ internal static class SongRatingView
     private static readonly ConditionalWeakTable<Button, object> IsolatedTriggers = new();
 
     /// <summary>Starts disabled. Refresh with the confirmed rating (0–5) and write eligibility.</summary>
-    public static FrameworkElement CreateInline(Action<int> pick, out Action<int, bool> refresh)
+    public static FrameworkElement CreateInline(Action<int> pick, out Action<int, bool> refresh,
+        bool previewOnHover = true, Func<Action?>? captureClear = null)
     {
-        var stars = new Stars(pick, "Song rating", inline: true);
+        var stars = new Stars(pick, "Song rating", inline: true, previewOnHover, captureClear);
         refresh = stars.Refresh;
         stars.Refresh(0, false);
         return stars.Panel;
     }
 
-    /// <summary>Updates a player or Queue button without replacing its activation handler.</summary>
+    /// <summary>Updates a compact list or Queue button without replacing its activation handler.</summary>
     public static void UpdateTrigger(Button button, Song song, int rating, bool enabled)
     {
         rating = Clamp(rating);
@@ -127,7 +128,7 @@ internal static class SongRatingView
             Background = new SolidColorBrush(Colors.Transparent)
         };
 
-        public Stars(Action<int> pick, string subject, bool inline)
+        public Stars(Action<int> pick, string subject, bool inline, bool previewOnHover = true, Func<Action?>? captureClear = null)
         {
             this.pick = pick;
             this.subject = subject;
@@ -137,8 +138,15 @@ internal static class SongRatingView
             if (inline)
             {
                 var clear = new MenuFlyoutItem { Text = "Clear rating" };
-                clear.Click += (_, _) => Request(0);
+                Action? clearTarget = null;
                 clearMenu = new MenuFlyout();
+                // An inline player menu can outlive the song for which it was opened.
+                clearMenu.Opening += (_, _) => clearTarget = captureClear?.Invoke();
+                clear.Click += (_, _) =>
+                {
+                    if (captureClear is null) Request(0);
+                    else if (enabled) clearTarget?.Invoke();
+                };
                 clearMenu.Items.Add(clear);
             }
             for (int i = 0; i < StarCount; i++)
@@ -161,7 +169,7 @@ internal static class SongRatingView
                 button.Click += (_, _) => Request(value);
                 button.GotFocus += (_, _) => SetTabStop(value - 1);
                 button.KeyDown += (_, args) => MoveFocus(value - 1, args);
-                button.PointerEntered += (_, _) => Paint(value);
+                if (previewOnHover) button.PointerEntered += (_, _) => Paint(value);
                 Panel.Children.Add(button);
             }
             Panel.PointerExited += (_, _) => Paint();

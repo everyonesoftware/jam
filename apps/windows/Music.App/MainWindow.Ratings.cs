@@ -1,5 +1,4 @@
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Music.Core;
@@ -12,15 +11,27 @@ public sealed partial class MainWindow
     private bool ratingWritePending;
     private Flyout? activeRatingFlyout;
     private event Action? RatingViewsChanged;
-    private (Song? Song, int Value, bool Available)? playerRatingDisplay;
+    private Action<int, bool> refreshPlayerRating = null!;
 
     private void InitializeRatings()
     {
-        var button = C<Button>("PlayerRatingButton");
-        button.Click += (_, _) =>
+        C<ContentControl>("PlayerRatingHost").Content = SongRatingView.CreateInline(rating =>
         {
             if (queueIndex >= 0 && queueIndex < queue.Count)
-                ShowRatingPicker(button, queue[queueIndex], connectionLease);
+                _ = ChangeRatingAsync(queue[queueIndex], rating, connectionLease);
+        }, out refreshPlayerRating, previewOnHover: false, captureClear: CapturePlayerRatingClear);
+    }
+
+    private Action? CapturePlayerRatingClear()
+    {
+        if (queueIndex < 0 || queueIndex >= queue.Count || !RatingAvailable(connectionLease)) return null;
+        var song = queue[queueIndex];
+        var owner = connectionLease;
+        long version = playbackVersion;
+        return () =>
+        {
+            if (version == playbackVersion && queueIndex >= 0 && queueIndex < queue.Count && queue[queueIndex].Id == song.Id)
+                _ = ChangeRatingAsync(song, 0, owner);
         };
     }
 
@@ -74,7 +85,7 @@ public sealed partial class MainWindow
         activeRatingFlyout?.Hide();
         var picker = SongRatingView.CreatePicker(song, GetRating(song, owner),
             rating => { if (button.IsLoaded) _ = ChangeRatingAsync(song, rating, owner); });
-        picker.Placement = ReferenceEquals(button, C<Button>("PlayerRatingButton")) ? FlyoutPlacementMode.Top : FlyoutPlacementMode.Left;
+        picker.Placement = FlyoutPlacementMode.Left;
         activeRatingFlyout = picker;
         picker.Closed += (_, _) => { if (ReferenceEquals(activeRatingFlyout, picker)) activeRatingFlyout = null; };
         picker.ShowAt(button);
@@ -89,14 +100,8 @@ public sealed partial class MainWindow
 
     private void UpdatePlayerRating()
     {
-        var button = C<Button>("PlayerRatingButton");
         Song? song = queueIndex >= 0 && queueIndex < queue.Count ? queue[queueIndex] : null;
-        var display = (song, song is null ? 0 : GetRating(song, connectionLease), RatingAvailable(connectionLease));
-        if (playerRatingDisplay == display) return;
-        if (playerRatingDisplay?.Song?.Id != song?.Id && ReferenceEquals(activeRatingFlyout?.Target, button)) activeRatingFlyout?.Hide();
-        playerRatingDisplay = display;
-        button.Visibility = song is null ? Visibility.Collapsed : Visibility.Visible;
-        if (song is not null) SongRatingView.UpdateTrigger(button, song, display.Item2, display.Item3);
+        refreshPlayerRating(song is null ? 0 : GetRating(song, connectionLease), song is not null && RatingAvailable(connectionLease));
     }
 
     private async Task ChangeRatingAsync(Song song, int rating, RequestGate.Lease owner)

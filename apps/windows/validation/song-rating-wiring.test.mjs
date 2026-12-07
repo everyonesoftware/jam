@@ -14,7 +14,6 @@ test('Songs and collection tracks share the rating column with the list row rend
 });
 
 test('native compact entry points use the same account-bound rating path', () => {
-  assert.match(shell, /x:Name="PlayerRatingButton"/);
   assert.match(main, /CreateCompactRating\(song, connectionLease, HorizontalAlignment.Right\)/);
   assert.match(main, /CreateCompactRating\(song, owner\)/);
   assert.ok(existsSync(file), 'missing shared rating integration');
@@ -27,9 +26,24 @@ test('native compact entry points use the same account-bound rating path', () =>
 
 test('the player rating sits immediately to the right of Next in the transport row', () => {
   const transport = shell.match(/<StackPanel\b[^>]*Orientation="Horizontal"[^>]*>\s*<Button x:Name="NextButton"[\s\S]*?<\/StackPanel>/)?.[0] ?? '';
-  assert.match(transport, /<\/Button>\s*<Button x:Name="PlayerRatingButton"[^>]*\/>/);
-  assert.match(transport, /x:Name="PlayerRatingButton"[^>]*\bWidth="40"[^>]*MinHeight="36"[^>]*VerticalAlignment="Center"[^>]*Visibility="Collapsed"/);
-  assert.match(shell, /x:Name="PlayerTransportRow"[^>]*>\s*<Grid\.ColumnDefinitions>\s*<ColumnDefinition Width="\*"\/>\s*<ColumnDefinition Width="44"\/>\s*<ColumnDefinition Width="\*"\/>/);
+  assert.match(transport, /<\/Button>\s*<ContentControl x:Name="PlayerRatingHost"[^>]*\/>/);
+  assert.match(transport, /x:Name="PlayerRatingHost"[^>]*VerticalAlignment="Center"[^>]*IsTabStop="False"/);
+  assert.doesNotMatch(shell, /PlayerRatingButton|PlayerRatingHost[^>]*Visibility="Collapsed"/);
+  assert.match(shell, /x:Name="PlayerTransportRow"[^>]*>\s*<Grid\.ColumnDefinitions>\s*<ColumnDefinition Width="\*"\/>\s*<ColumnDefinition Width="44"\/>\s*<ColumnDefinition Width="\*" MinWidth="260"\/>/);
+});
+
+test('player stars are created once, show confirmed ratings, and resolve the current song on activation', () => {
+  const body = read('MainWindow.Ratings.cs');
+  assert.match(body, /C<ContentControl>\("PlayerRatingHost"\)\.Content = SongRatingView\.CreateInline/);
+  assert.match(body, /queueIndex >= 0 && queueIndex < queue\.Count\)\s*_ = ChangeRatingAsync\(queue\[queueIndex\], rating, connectionLease\)/);
+  assert.match(body, /previewOnHover: false/);
+  assert.match(body, /captureClear: CapturePlayerRatingClear/);
+  assert.match(body, /var owner = connectionLease;\s*long version = playbackVersion;[\s\S]*?version == playbackVersion/);
+  assert.match(body, /queue\[queueIndex\]\.Id == song\.Id[\s\S]*?ChangeRatingAsync\(song, 0, owner\)/);
+  assert.match(body, /refreshPlayerRating\(song is null \? 0 : GetRating\(song, connectionLease\), song is not null && RatingAvailable\(connectionLease\)\)/);
+  assert.doesNotMatch(body, /PlayerRatingButton/);
+  assert.match(shell, /x:Name="QueueButton"[^>]*AutomationProperties.Name="Queue"/);
+  assert.match(read('MainWindow.PlayerControls.cs'), /QueueButtonLabel[\s\S]*?PlayerComposition[^\n]*SizeChanged[\s\S]*?queueLabel\.Visibility[\s\S]*?leading\.MaxWidth/);
 });
 
 test('now-playing metadata fills the space up to Previous before trimming', () => {
@@ -42,7 +56,7 @@ test('now-playing metadata fills the space up to Previous before trimming', () =
   for (const name of ['TrackTitle', 'TrackArtist']) {
     assert.match(row, new RegExp(`<TextBlock x:Name="${name}"[^>]*TextTrimming="CharacterEllipsis"`));
   }
-  assert.doesNotMatch(row, /PlayerRatingButton/);
+  assert.doesNotMatch(row, /PlayerRatingHost|PlayerRatingButton/);
 });
 
 test('ratings are opted into only for Songs and playlist details', () => {
@@ -56,7 +70,7 @@ test('pending writes disable every rating surface and the displayed rating can b
   const body = read('MainWindow.Ratings.cs');
   assert.match(body, /RatingAvailable\(RequestGate\.Lease owner\) => [^;]+!ratingWritePending/);
   assert.match(body, /paint\(GetRating\(song, owner\), RatingAvailable\(owner\)\)/);
-  assert.match(body, /var display = \(song,[^\n]+RatingAvailable\(connectionLease\)\)/);
+  assert.match(body, /song is not null && RatingAvailable\(connectionLease\)/);
   assert.doesNotMatch(body, /state\.Get\(song\) == rating/);
   assert.match(body, /await state\.SetAsync\(song, rating, owner\.Token\)/);
 });

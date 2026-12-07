@@ -11,14 +11,15 @@ function viewSource() {
 // Source contracts. Native focus, gesture routing and flyout behavior need Windows acceptance.
 test('inline stars are a controlled view with a native clear command and read-only state', () => {
   const view = viewSource();
-  assert.match(view, /static FrameworkElement CreateInline\(Action<int> pick, out Action<int, bool> refresh\)/);
+  assert.match(view, /static FrameworkElement CreateInline\(Action<int> pick, out Action<int, bool> refresh,\s*bool previewOnHover = true, Func<Action\?>\? captureClear = null\)/);
   assert.match(view, /const int StarCount = 5;/);
   assert.match(view, /refresh = stars\.Refresh;/);
   assert.match(view, /button\.Click \+= .*Request\(value\)/);
   assert.match(view, /if \(enabled\) pick\(value\);/);
   assert.match(view, /button\.IsEnabled = enabled;/);
   assert.match(view, /Text = "Clear rating"/);
-  assert.match(view, /clear\.Click \+= .*Request\(0\)/);
+  assert.match(view, /clearMenu\.Opening \+= .*captureClear\?\.Invoke\(\)/);
+  assert.match(view, /if \(captureClear is null\) Request\(0\);\s*else if \(enabled\) clearTarget\?\.Invoke\(\)/);
   assert.match(view, /button\.ContextFlyout = enabled \? clearMenu : null/);
 });
 
@@ -31,7 +32,7 @@ test('star navigation uses one tab stop and never commits while moving focus or 
   assert.match(keys, /args\.Handled = true/);
   assert.match(keys, /Focus\(FocusState.Keyboard\)/);
   assert.doesNotMatch(keys, /Request\(|\bpick\(/);
-  assert.match(view, /button\.PointerEntered \+= .*Paint\(value\)/);
+  assert.match(view, /if \(previewOnHover\) button\.PointerEntered \+= .*Paint\(value\)/);
   assert.match(view, /Panel\.PointerExited \+= .*Paint\(\)/);
   assert.match(view, /int visible = enabled && preview > 0 \? preview : rating;/);
   assert.match(view, /icons\[i\]\.Glyph = selected \? Filled : Outline;/);

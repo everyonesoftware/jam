@@ -164,13 +164,14 @@ public sealed partial class MainWindow
         var title = C<TextBlock>("TrackTitle");
         var previous = C<Button>("PreviousButton");
         var play = C<Button>("PlayButton");
-        var rating = C<Button>("PlayerRatingButton");
+        var rating = C<ContentControl>("PlayerRatingHost");
         var queueButton = C<Button>("QueueButton");
         string selectedTitle = title.Text;
         double Left(FrameworkElement control) => control.TransformToVisual(composition).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
         try
         {
-            NativeRequire(checks, "playerTitleWithSelectedSong", rating.Visibility == Visibility.Visible);
+            NativeRequire(checks, "playerTitleWithSelectedSong", rating.Visibility == Visibility.Visible &&
+                rating.Content is StackPanel stars && stars.Children.OfType<Button>().Count() == 5);
             foreach (int width in new[] { 640, 940 })
             {
                 composition.Width = width;
@@ -183,6 +184,8 @@ public sealed partial class MainWindow
                     Math.Abs(Left(play) + play.ActualWidth / 2 - composition.ActualWidth / 2) <= 1 &&
                     Left(rating) + rating.ActualWidth <= Left(queueButton) + 1 &&
                     Left(queueButton) + queueButton.ActualWidth <= composition.ActualWidth + 1);
+                NativeRequire(checks, $"queueLabelResponsive-{width}",
+                    C<TextBlock>("QueueButtonLabel").Visibility == (width == 640 ? Visibility.Collapsed : Visibility.Visible));
                 title.Text = string.Join(" — ", Enumerable.Repeat(title.Text, 8));
                 root.UpdateLayout();
                 NativeRequire(checks, $"playerTitleTrimsOnOverflow-{width}", title.IsTextTrimmed);
@@ -194,6 +197,100 @@ public sealed partial class MainWindow
             title.Text = selectedTitle;
             root.UpdateLayout();
         }
+    }
+
+    private async Task NativeCheckPlayerRatingsAsync(Dictionary<string, bool> checks)
+    {
+        var host = C<ContentControl>("PlayerRatingHost");
+        var buttons = ((StackPanel)host.Content).Children.OfType<Button>().ToArray();
+        await NativeAcceptance.WaitAsync(() => buttons.All(b => b.ActualWidth > 0));
+        int Filled() => buttons.Count(b => b.Content is FontIcon { Glyph: "\uE735" });
+        NativeRequire(checks, "emptyRatingGroup", buttons.Length == 5 && buttons.All(b => !b.IsEnabled) && Filled() == 0);
+
+        var stored = new Dictionary<string, int> { ["rating-a"] = 3, ["rating-b"] = 1 };
+        var write = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writes = new List<(string Id, int Value)>();
+        connectionLease = connectionGate.Begin();
+        ratingSession = new SongRatingSession(async (id, value, token) =>
+        {
+            writes.Add((id, value));
+            await write.Task.WaitAsync(token);
+            return stored[id] = value;
+        }, (id, _) => Task.FromResult(stored[id]));
+        queue = new List<Song> { new("rating-a", "Fixture A", "Fixture artist", "Fixture album", null, 30, UserRating: 3),
+            new("rating-b", "Fixture B", "Fixture artist", "Fixture album", null, 30, UserRating: 1) };
+        queueIndex = 0;
+        UpdatePlayerRating();
+        NativeRequire(checks, "currentRatingGlyphs", Filled() == 3 && buttons.All(b => b.IsEnabled) && buttons[2].IsTabStop);
+        var composition = C<Grid>("PlayerComposition");
+        var next = C<Button>("NextButton");
+        var play = C<Button>("PlayButton");
+        var queueButton = C<Button>("QueueButton");
+        var queueLabel = C<TextBlock>("QueueButtonLabel");
+        Windows.Foundation.Point Location(FrameworkElement element) =>
+            element.TransformToVisual(composition).TransformPoint(new Windows.Foundation.Point(0, 0));
+        try
+        {
+            foreach (int width in new[] { 460, 640, 940 })
+            {
+                composition.Width = width;
+                await NativeAcceptance.WaitAsync(() => Math.Abs(composition.ActualWidth - width) <= 1 &&
+                    queueLabel.Visibility == (width < 704 ? Visibility.Collapsed : Visibility.Visible));
+                root.UpdateLayout();
+                string stageDirectory = Environment.GetEnvironmentVariable("MUSIC_NATIVE_ACCEPTANCE_DIRECTORY")!;
+                File.WriteAllText(Path.Combine(stageDirectory, $"rating-layout-{width}.json"), JsonSerializer.Serialize(new
+                {
+                    composition = composition.ActualWidth, transport = C<Grid>("PlayerTransportRow").ActualWidth,
+                    next = Location(next).X, hostStart = Location(host).X, hostWidth = host.ActualWidth,
+                    queueStart = Location(queueButton).X, queueWidth = queueButton.ActualWidth
+                }));
+                NativeRequire(checks, $"starsFollowNext-{width}", Location(next).X + next.ActualWidth <= Location(buttons[0]).X + 1);
+                NativeRequire(checks, $"starsClearQueue-{width}", Location(buttons[4]).X + buttons[4].ActualWidth <= Location(queueButton).X + 1);
+                NativeRequire(checks, $"queueFullyVisible-{width}", Location(queueButton).X + queueButton.ActualWidth <= width + 1);
+                NativeRequire(checks, $"starTargetsFit-{width}", buttons.All(b => b.ActualWidth >= 27 &&
+                    Math.Abs(Location(b).Y + b.ActualHeight / 2 - Location(next).Y - next.ActualHeight / 2) <= 1));
+                if (width >= 640)
+                    NativeRequire(checks, $"playRemainsCentered-{width}", Math.Abs(Location(play).X + play.ActualWidth / 2 - width / 2d) <= 1);
+            }
+        }
+        finally { composition.ClearValue(FrameworkElement.WidthProperty); }
+        ((IInvokeProvider)new ButtonAutomationPeer(buttons[4]).GetPattern(PatternInterface.Invoke)).Invoke();
+        try
+        {
+            await NativeAcceptance.WaitAsync(() => writes.Count == 1);
+            NativeRequire(checks, "pendingShowsConfirmed", writes.Single() == ("rating-a", 5) &&
+                buttons.All(b => !b.IsEnabled) && Filled() == 3);
+        }
+        finally { write.TrySetResult(); }
+        await NativeAcceptance.WaitAsync(() => buttons.All(b => b.IsEnabled) && Filled() == 5);
+        var clearFirstSong = CapturePlayerRatingClear() ?? throw new InvalidOperationException();
+        queueIndex = 1;
+        playbackVersion++;
+        UpdatePlayerRating();
+        NativeRequire(checks, "nextSongUpdatesSameStars", Filled() == 1 && ((StackPanel)host.Content).Children.SequenceEqual(buttons));
+        clearFirstSong();
+        NativeRequire(checks, "staleClearDoesNotRetarget", writes.Count == 1);
+        queueIndex = 0;
+        playbackVersion++;
+        UpdatePlayerRating();
+        clearFirstSong();
+        NativeRequire(checks, "staleClearDoesNotRevive", writes.Count == 1 && Filled() == 5);
+        queueIndex = 1;
+        playbackVersion++;
+        UpdatePlayerRating();
+        NativeRequire(checks, "ratingDoesNotAffectPlayback", player.Source is null && stored["rating-a"] == 5 && stored["rating-b"] == 1);
+        var menu = (MenuFlyout)buttons[0].ContextFlyout;
+        bool menuOpened = false;
+        menu.Opened += (_, _) => menuOpened = true;
+        menu.ShowAt(buttons[0]);
+        await NativeAcceptance.WaitAsync(() => menuOpened);
+        ((IInvokeProvider)new MenuFlyoutItemAutomationPeer((MenuFlyoutItem)menu.Items[0]).GetPattern(PatternInterface.Invoke)).Invoke();
+        await NativeAcceptance.WaitAsync(() => buttons.All(b => b.IsEnabled) && Filled() == 0);
+        NativeRequire(checks, "clearCurrentRating", writes.Count == 2 && writes[1] == ("rating-b", 0));
+        queue.Clear();
+        queueIndex = -1;
+        ResetRatings(null);
+        NativeRequire(checks, "emptyStarsRemainVisible", host.Visibility == Visibility.Visible && Filled() == 0 && buttons.All(b => !b.IsEnabled));
     }
 
     private static bool NativeVaultIsEmpty()
@@ -220,7 +317,7 @@ public sealed partial class MainWindow
     internal async Task RunNativeAcceptanceAsync()
     {
         string requested = Environment.GetEnvironmentVariable("MUSIC_NATIVE_ACCEPTANCE_STAGE") ?? "invalid";
-        string stage = requested is "seed" or "restore" or "theme" ? requested : "invalid";
+        string stage = requested is "seed" or "restore" or "theme" or "rating" ? requested : "invalid";
         string? directory = Environment.GetEnvironmentVariable("MUSIC_NATIVE_ACCEPTANCE_DIRECTORY");
         var checks = new Dictionary<string, bool>();
         string status = "failed", category = "configuration";
@@ -228,11 +325,20 @@ public sealed partial class MainWindow
         string? mediaStatus = null;
         try
         {
-            if (stage == "invalid" || string.IsNullOrWhiteSpace(directory) || (stage != "theme" && !File.Exists(NativeAcceptance.MediaUri.LocalPath))) throw new InvalidOperationException();
+            if (stage == "invalid" || string.IsNullOrWhiteSpace(directory) ||
+                ((stage is "seed" or "restore") && !File.Exists(NativeAcceptance.MediaUri.LocalPath))) throw new InvalidOperationException();
             category = "shell";
             await NativeAcceptance.WaitAsync(() => root.IsLoaded && initialized);
             root.UpdateLayout();
             NativeRequire(checks, "renderedShell", root.ActualWidth > 0 && root.ActualHeight > 0 && NativeTree(root).OfType<Button>().Count() >= 10);
+            if (stage == "rating")
+            {
+                category = "player-rating";
+                await NativeCheckPlayerRatingsAsync(checks);
+                status = "passed";
+                category = "none";
+                return;
+            }
             // Native acceptance mode skips launch discovery, so the shared view must be idle.
             NativeInvoke("SettingsNav");
             var updatesHost = C<ContentControl>("UpdatesPanelHost");
@@ -461,7 +567,7 @@ public sealed partial class MainWindow
                 }
                 if (!string.IsNullOrWhiteSpace(directory))
                 {
-                    if (!mediaWritten && stage != "theme") NativeAcceptance.Write(directory, stage + "-media-result.json", stage, "skipped", "prerequisite-failed", new Dictionary<string, bool> { ["audibleOutputVerified"] = false });
+                    if (!mediaWritten && (stage is "seed" or "restore")) NativeAcceptance.Write(directory, stage + "-media-result.json", stage, "skipped", "prerequisite-failed", new Dictionary<string, bool> { ["audibleOutputVerified"] = false });
                     NativeAcceptance.Write(directory, stage + "-result.json", stage, status, category, checks, mediaStatus);
                     await Task.Delay(5000); // Bounded screenshot window for installed-app orchestration.
                 }
