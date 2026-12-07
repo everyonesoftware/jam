@@ -24,12 +24,26 @@ test('native compact entry points use the same account-bound rating path', () =>
   assert.match(main, /queue\.Select\(ApplyConfirmedRating\)/);
 });
 
-test('the player rating sits immediately to the right of Next in the transport row', () => {
-  const transport = shell.match(/<StackPanel\b[^>]*Orientation="Horizontal"[^>]*>\s*<Button x:Name="NextButton"[\s\S]*?<\/StackPanel>/)?.[0] ?? '';
-  assert.match(transport, /<\/Button>\s*<ContentControl x:Name="PlayerRatingHost"[^>]*\/>/);
-  assert.match(transport, /x:Name="PlayerRatingHost"[^>]*VerticalAlignment="Center"[^>]*IsTabStop="False"/);
-  assert.doesNotMatch(shell, /PlayerRatingButton|PlayerRatingHost[^>]*Visibility="Collapsed"/);
-  assert.match(shell, /x:Name="PlayerTransportRow"[^>]*>\s*<Grid\.ColumnDefinitions>\s*<ColumnDefinition Width="\*"\/>\s*<ColumnDefinition Width="44"\/>\s*<ColumnDefinition Width="\*" MinWidth="260"\/>/);
+test('player rating and duration share a trailing edge across the two footer rows', () => {
+  const [transport, timeline] = shell.split('x:Name="PlayerSeekRow"');
+  assert.doesNotMatch(transport, /x:Name="PlayerRating(?:Host|Button)"/);
+  assert.match(timeline, /x:Name="PlayerTimeline"[\s\S]*?<ContentControl Grid.ColumnSpan="3" x:Name="PlayerRatingHost"[^>]*HorizontalAlignment="Right"/);
+  assert.match(timeline, /<Button Grid.ColumnSpan="3" x:Name="PlayerRatingButton"[^>]*HorizontalContentAlignment="Right"[^>]*HorizontalAlignment="Right"/);
+  assert.match(timeline, /<TextBlock Grid.Row="1" Grid.Column="2" x:Name="DurationText"[^>]*HorizontalAlignment="Right"/);
+});
+
+test('compact footer reuses the native rating picker with a current-song guard', () => {
+  const body = read('MainWindow.Ratings.cs');
+  assert.match(body, /C<Button>\("PlayerRatingButton"\)\.Click/);
+  assert.match(body, /SongRatingView\.UpdateTrigger\(C<Button>\("PlayerRatingButton"\), song, rating, enabled\)/);
+  assert.match(body, /ShowRatingPicker\(button, song, connectionLease, FlyoutPlacementMode.Top, version\)/);
+  const picker = body.slice(body.indexOf('private void ShowRatingPicker('), body.indexOf('private void RefreshRatingViews('));
+  assert.match(picker, /SongRatingView\.CreatePicker[\s\S]*playerVersion is long version[\s\S]*version != playbackVersion[\s\S]*queue\[queueIndex\]\.Id != song\.Id[\s\S]*ChangeRatingAsync\(song, rating, owner\)/);
+});
+
+test('the window minimum respects the footer layout at the current DPI', () => {
+  const controls = read('MainWindow.PlayerControls.cs');
+  assert.match(controls, /int minimum = frame \+ \(int\)Math\.Ceiling\(clientWidth \* xamlRoot\.RasterizationScale\)[\s\S]*presenter\.PreferredMinimumWidth = minimum/);
 });
 
 test('player stars are created once, show confirmed ratings, and resolve the current song on activation', () => {
@@ -40,10 +54,10 @@ test('player stars are created once, show confirmed ratings, and resolve the cur
   assert.match(body, /captureClear: CapturePlayerRatingClear/);
   assert.match(body, /var owner = connectionLease;\s*long version = playbackVersion;[\s\S]*?version == playbackVersion/);
   assert.match(body, /queue\[queueIndex\]\.Id == song\.Id[\s\S]*?ChangeRatingAsync\(song, 0, owner\)/);
-  assert.match(body, /refreshPlayerRating\(song is null \? 0 : GetRating\(song, connectionLease\), song is not null && RatingAvailable\(connectionLease\)\)/);
-  assert.doesNotMatch(body, /PlayerRatingButton/);
+  assert.match(body, /int rating = song is null \? 0 : GetRating\(song, connectionLease\)/);
+  assert.match(body, /refreshPlayerRating\(rating, enabled\)/);
   assert.match(shell, /x:Name="QueueButton"[^>]*AutomationProperties.Name="Queue"/);
-  assert.match(read('MainWindow.PlayerControls.cs'), /QueueButtonLabel[\s\S]*?PlayerComposition[^\n]*SizeChanged[\s\S]*?queueLabel\.Visibility[\s\S]*?leading\.MaxWidth/);
+  assert.match(read('MainWindow.PlayerControls.cs'), /QueueButtonLabel[\s\S]*?PlayerComposition[\s\S]*?composition\.SizeChanged[\s\S]*?queueLabel\.Visibility[\s\S]*?leading\.MaxWidth/);
 });
 
 test('now-playing metadata fills the space up to Previous before trimming', () => {

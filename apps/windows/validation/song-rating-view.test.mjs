@@ -53,11 +53,11 @@ test('nested rating activation handles release and tap without taking over point
 
 test('compact trigger conveys confirmed rating without relying on color or an unlabeled icon', () => {
   const view = viewSource();
-  const trigger = view.match(/static void UpdateTrigger\(Button button, Song song, int rating, bool enabled\)[\s\S]*?\n    }/)?.[0];
+  const trigger = view.match(/static void UpdateTrigger\(Button button, Song\? song, int rating, bool enabled\)[\s\S]*?\n    }/)?.[0];
   assert.ok(trigger, 'provide the compact player/queue trigger updater');
   assert.match(trigger, /Star\(rating > 0,/);
   assert.match(trigger, /if \(rating > 0\)[\s\S]*?Text = rating\.ToString\(/);
-  assert.match(trigger, /AutomationProperties\.SetName\(button, .*song\.Title.*RatingText\(rating\)/);
+  assert.match(trigger, /AutomationProperties\.SetName\(button, .*song\?\.Title.*RatingText\(rating\)/);
   assert.match(trigger, /ToolTipService\.SetToolTip\(button,/);
   assert.match(trigger, /button\.IsEnabled = enabled;/);
   assert.match(view, /"Unrated"/);

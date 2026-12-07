@@ -32,7 +32,7 @@ internal static class SongRatingView
     }
 
     /// <summary>Updates a compact list or Queue button without replacing its activation handler.</summary>
-    public static void UpdateTrigger(Button button, Song song, int rating, bool enabled)
+    public static void UpdateTrigger(Button button, Song? song, int rating, bool enabled)
     {
         rating = Clamp(rating);
         IsolatedTriggers.GetValue(button, static trigger =>
@@ -46,7 +46,7 @@ internal static class SongRatingView
             content.Children.Add(new TextBlock { Text = rating.ToString(CultureInfo.CurrentCulture), VerticalAlignment = VerticalAlignment.Center });
         button.Content = content;
         button.Foreground = RatingBrush(rating > 0);
-        AutomationProperties.SetName(button, $"Rate {song.Title}, {RatingText(rating)}");
+        AutomationProperties.SetName(button, $"Rate {song?.Title ?? "song"}, {RatingText(rating)}");
         ToolTipService.SetToolTip(button, $"Rate song: {RatingText(rating)}");
         button.IsEnabled = enabled;
     }

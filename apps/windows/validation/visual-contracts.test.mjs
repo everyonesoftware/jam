@@ -312,7 +312,7 @@ test('slider template brushes follow the live palette across pointer states, inc
 
 test('player uses one icon vocabulary, balanced columns, and independent output label', () => {
   assert.match(shell, /RowDefinition Height="112"/);
-  assert.match(shell, /x:Name="PlayerSeekRow"[^>]*>\s*<Grid\.ColumnDefinitions>\s*<ColumnDefinition Width="\*"\/><ColumnDefinition Width="1\.2\*" MinWidth="328"\/><ColumnDefinition Width="\*"\/>/);
+  assert.match(shell, /x:Name="PlayerTimeline"[^>]*HorizontalAlignment="Center"/);
   assert.match(shell, /x:Name="RepeatQueueButton"[^>]*Content="&#xE8EE;"[^>]*Style="\{StaticResource TransportToggleStyle\}"/);
   for (const name of ['PreviousButton', 'NextButton']) {
     assert.match(shell, new RegExp(`x:Name="${name}"[^>]*Style="\\{StaticResource TransportButtonStyle\\}"`));
@@ -345,7 +345,7 @@ test('collection title reclaims the hidden search width instead of leaving a hea
 });
 
 test('output trigger matches the compact Android two-line control without a chevron', () => {
-  const trigger = shell.match(/<Button x:Name="OutputButton"[\s\S]*?<\/Button>/)?.[0] ?? '';
+  const trigger = shell.match(/<Button\b[^>]*\bx:Name="OutputButton"[\s\S]*?<\/Button>/)?.[0] ?? '';
   assert.match(trigger, /HorizontalAlignment="Left"/);
   assert.match(trigger, /MinHeight="48"/);
   assert.match(trigger, /Text="Media output"/);

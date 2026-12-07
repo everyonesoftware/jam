@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Music.Core;
 using Windows.Devices.Enumeration;
@@ -165,13 +166,13 @@ public sealed partial class MainWindow
         var previous = C<Button>("PreviousButton");
         var play = C<Button>("PlayButton");
         var rating = C<ContentControl>("PlayerRatingHost");
+        var compactRating = C<Button>("PlayerRatingButton");
         var queueButton = C<Button>("QueueButton");
         string selectedTitle = title.Text;
         double Left(FrameworkElement control) => control.TransformToVisual(composition).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
         try
         {
-            NativeRequire(checks, "playerTitleWithSelectedSong", rating.Visibility == Visibility.Visible &&
-                rating.Content is StackPanel stars && stars.Children.OfType<Button>().Count() == 5);
+            NativeRequire(checks, "playerTitleWithSelectedSong", rating.Content is StackPanel stars && stars.Children.OfType<Button>().Count() == 5);
             foreach (int width in new[] { 640, 940 })
             {
                 composition.Width = width;
@@ -180,9 +181,10 @@ public sealed partial class MainWindow
                 double gap = Left(previous) - (Left(title) + title.ActualWidth);
                 NativeRequire(checks, $"playerTitleUsesGap-{width}", title.ActualWidth > 0 && gap >= 0 && gap <= 14);
                 NativeRequire(checks, $"playerTitleFits-{width}", !title.IsTextTrimmed);
+                FrameworkElement displayedRating = width == 640 ? compactRating : rating;
                 NativeRequire(checks, $"playerTransportFits-{width}",
                     Math.Abs(Left(play) + play.ActualWidth / 2 - composition.ActualWidth / 2) <= 1 &&
-                    Left(rating) + rating.ActualWidth <= Left(queueButton) + 1 &&
+                    displayedRating.Visibility == Visibility.Visible && Left(displayedRating) + displayedRating.ActualWidth <= Left(queueButton) + 1 &&
                     Left(queueButton) + queueButton.ActualWidth <= composition.ActualWidth + 1);
                 NativeRequire(checks, $"queueLabelResponsive-{width}",
                     C<TextBlock>("QueueButtonLabel").Visibility == (width == 640 ? Visibility.Collapsed : Visibility.Visible));
@@ -201,9 +203,15 @@ public sealed partial class MainWindow
 
     private async Task NativeCheckPlayerRatingsAsync(Dictionary<string, bool> checks)
     {
+        var composition = C<Grid>("PlayerComposition");
+        var badge = C<Button>("PlayerRatingButton");
         var host = C<ContentControl>("PlayerRatingHost");
         var buttons = ((StackPanel)host.Content).Children.OfType<Button>().ToArray();
-        await NativeAcceptance.WaitAsync(() => buttons.All(b => b.ActualWidth > 0));
+        composition.Width = 940;
+        await NativeAcceptance.WaitAsync(() => host.Visibility == Visibility.Visible && buttons.All(b => b.ActualWidth > 0));
+        NativeRequire(checks, "windowMinimumCoversFooter", AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter &&
+            presenter.PreferredMinimumWidth >= Math.Ceiling(356 * composition.XamlRoot.RasterizationScale) +
+                Math.Max(0, AppWindow.Size.Width - AppWindow.ClientSize.Width));
         int Filled() => buttons.Count(b => b.Content is FontIcon { Glyph: "\uE735" });
         NativeRequire(checks, "emptyRatingGroup", buttons.Length == 5 && buttons.All(b => !b.IsEnabled) && Filled() == 0);
 
@@ -222,39 +230,55 @@ public sealed partial class MainWindow
         queueIndex = 0;
         UpdatePlayerRating();
         NativeRequire(checks, "currentRatingGlyphs", Filled() == 3 && buttons.All(b => b.IsEnabled) && buttons[2].IsTabStop);
-        var composition = C<Grid>("PlayerComposition");
         var next = C<Button>("NextButton");
         var play = C<Button>("PlayButton");
         var queueButton = C<Button>("QueueButton");
         var queueLabel = C<TextBlock>("QueueButtonLabel");
+        var duration = C<TextBlock>("DurationText");
+        var slider = C<Slider>("SeekSlider");
+        var output = C<Button>("OutputButton");
         Windows.Foundation.Point Location(FrameworkElement element) =>
             element.TransformToVisual(composition).TransformPoint(new Windows.Foundation.Point(0, 0));
+        double Right(FrameworkElement element) => Location(element).X + element.ActualWidth;
+        StackPanel BadgeContent() => (StackPanel)badge.Content;
         try
         {
-            foreach (int width in new[] { 460, 640, 940 })
+            foreach (int width in new[] { 320, 460, 640, 703, 704, 839, 840, 940, 1120 })
             {
                 composition.Width = width;
+                bool compact = width < 840;
+                duration.Text = width is 320 or 839 or 840 ? "10:37:45" : "1:37";
                 await NativeAcceptance.WaitAsync(() => Math.Abs(composition.ActualWidth - width) <= 1 &&
-                    queueLabel.Visibility == (width < 704 ? Visibility.Collapsed : Visibility.Visible));
+                    queueLabel.Visibility == (width < 704 ? Visibility.Collapsed : Visibility.Visible) &&
+                    badge.Visibility == (compact ? Visibility.Visible : Visibility.Collapsed));
                 root.UpdateLayout();
+                FrameworkElement first = compact ? badge : buttons[0];
+                FrameworkElement last = compact ? badge : buttons[4];
+                var glyphOrNumber = compact ? (FrameworkElement)BadgeContent().Children.Last() : (FontIcon)buttons[4].Content;
                 string stageDirectory = Environment.GetEnvironmentVariable("MUSIC_NATIVE_ACCEPTANCE_DIRECTORY")!;
                 File.WriteAllText(Path.Combine(stageDirectory, $"rating-layout-{width}.json"), JsonSerializer.Serialize(new
                 {
                     composition = composition.ActualWidth, transport = C<Grid>("PlayerTransportRow").ActualWidth,
-                    next = Location(next).X, hostStart = Location(host).X, hostWidth = host.ActualWidth,
-                    queueStart = Location(queueButton).X, queueWidth = queueButton.ActualWidth
+                    nextEnd = Right(next), ratingStart = Location(first).X, ratingEnd = Right(last),
+                    ratingMarkEnd = Right(glyphOrNumber), durationEnd = Right(duration),
+                    queueStart = Location(queueButton).X, queueWidth = queueButton.ActualWidth, sliderWidth = slider.ActualWidth
                 }));
-                NativeRequire(checks, $"starsFollowNext-{width}", Location(next).X + next.ActualWidth <= Location(buttons[0]).X + 1);
-                NativeRequire(checks, $"starsClearQueue-{width}", Location(buttons[4]).X + buttons[4].ActualWidth <= Location(queueButton).X + 1);
-                NativeRequire(checks, $"queueFullyVisible-{width}", Location(queueButton).X + queueButton.ActualWidth <= width + 1);
-                NativeRequire(checks, $"starTargetsFit-{width}", buttons.All(b => b.ActualWidth >= 27 &&
-                    Math.Abs(Location(b).Y + b.ActualHeight / 2 - Location(next).Y - next.ActualHeight / 2) <= 1));
-                if (width >= 640)
-                    NativeRequire(checks, $"playRemainsCentered-{width}", Math.Abs(Location(play).X + play.ActualWidth / 2 - width / 2d) <= 1);
+                NativeRequire(checks, $"ratingClearsTransportAndQueue-{width}", Right(next) + 3 <= Location(first).X &&
+                    Right(last) + 3 <= Location(queueButton).X && Right(queueButton) <= width + 1);
+                NativeRequire(checks, $"ratingAlignsWithDuration-{width}", Math.Abs(Right(glyphOrNumber) - Right(duration)) <= 1 &&
+                    Location(duration).X >= Right(slider) && slider.ActualWidth > 80);
+                NativeRequire(checks, $"correctRatingForm-{width}", host.Visibility == (compact ? Visibility.Collapsed : Visibility.Visible) &&
+                    (compact ? badge.IsEnabled && badge.ActualWidth >= 40 && glyphOrNumber is TextBlock { Text: "3" }
+                             : Filled() == 3 && buttons.All(b => b.ActualWidth >= 27)));
+                NativeRequire(checks, $"playRemainsCentered-{width}", Math.Abs(Location(play).X + play.ActualWidth / 2 - width / 2d) <= 1 &&
+                    Math.Abs(Location(first).Y + first.ActualHeight / 2 - Location(next).Y - next.ActualHeight / 2) <= 1 &&
+                    Right(output) <= Location(C<TextBlock>("ElapsedText")).X + 1);
             }
+            composition.Width = 940;
+            root.UpdateLayout();
+            ((IInvokeProvider)new ButtonAutomationPeer(buttons[4]).GetPattern(PatternInterface.Invoke)).Invoke();
         }
         finally { composition.ClearValue(FrameworkElement.WidthProperty); }
-        ((IInvokeProvider)new ButtonAutomationPeer(buttons[4]).GetPattern(PatternInterface.Invoke)).Invoke();
         try
         {
             await NativeAcceptance.WaitAsync(() => writes.Count == 1);
@@ -287,10 +311,63 @@ public sealed partial class MainWindow
         ((IInvokeProvider)new MenuFlyoutItemAutomationPeer((MenuFlyoutItem)menu.Items[0]).GetPattern(PatternInterface.Invoke)).Invoke();
         await NativeAcceptance.WaitAsync(() => buttons.All(b => b.IsEnabled) && Filled() == 0);
         NativeRequire(checks, "clearCurrentRating", writes.Count == 2 && writes[1] == ("rating-b", 0));
-        queue.Clear();
-        queueIndex = -1;
-        ResetRatings(null);
+        composition.Width = 460;
+        try
+        {
+            await NativeAcceptance.WaitAsync(() => badge.Visibility == Visibility.Visible && badge.ActualWidth > 0);
+            NativeRequire(checks, "unratedBadgeHasNoNumber", BadgeContent().Children.Count == 1 &&
+                BadgeContent().Children[0] is FontIcon { Glyph: "\uE734" } outline && Math.Abs(Right(outline) - Right(duration)) <= 1);
+            var invokeBadge = (IInvokeProvider)new ButtonAutomationPeer(badge).GetPattern(PatternInterface.Invoke);
+            invokeBadge.Invoke();
+            await NativeAcceptance.WaitAsync(() => activeRatingFlyout?.Content is StackPanel panel && panel.IsLoaded);
+            var sheet = activeRatingFlyout!;
+            var stars = ((StackPanel)sheet.Content).Children.OfType<StackPanel>().Single().Children.OfType<Button>().ToArray();
+            NativeRequire(checks, "compactPickerOpensAbove", sheet.Placement == FlyoutPlacementMode.Top && stars.Length == 5);
+            ((IInvokeProvider)new ButtonAutomationPeer(stars[3]).GetPattern(PatternInterface.Invoke)).Invoke();
+            await NativeAcceptance.WaitAsync(() => activeRatingFlyout is null && badge.IsEnabled && BadgeContent().Children.Count == 2);
+            NativeRequire(checks, "compactPickerUpdatesBadgeAndStars", writes.Count == 3 && writes[2] == ("rating-b", 4) &&
+                BadgeContent().Children[0] is FontIcon { Glyph: "\uE735" } && BadgeContent().Children[1] is TextBlock { Text: "4" } && Filled() == 4);
+            invokeBadge.Invoke();
+            await NativeAcceptance.WaitAsync(() => activeRatingFlyout?.Content is StackPanel panel && panel.IsLoaded);
+            var retiredStars = ((StackPanel)activeRatingFlyout!.Content).Children.OfType<StackPanel>().Single().Children.OfType<Button>().ToArray();
+            // Advance playback before refreshing the controls, leaving the original button invokable.
+            queueIndex = 0;
+            playbackVersion++;
+            ((IInvokeProvider)new ButtonAutomationPeer(retiredStars[1]).GetPattern(PatternInterface.Invoke)).Invoke();
+            await NativeAcceptance.WaitAsync(() => activeRatingFlyout is null);
+            NativeRequire(checks, "retiredCompactSelectionDoesNotWrite", writes.Count == 3);
+            queueIndex = 1;
+            playbackVersion++;
+            UpdatePlayerRating();
+            invokeBadge.Invoke();
+            await NativeAcceptance.WaitAsync(() => activeRatingFlyout?.Content is StackPanel panel && panel.IsLoaded);
+            var focusedStars = ((StackPanel)activeRatingFlyout!.Content).Children.OfType<StackPanel>().Single().Children.OfType<Button>().ToArray();
+            bool Focused(Button button) => ReferenceEquals(FocusManager.GetFocusedElement(composition.XamlRoot), button);
+            await NativeAcceptance.WaitAsync(() => Focused(focusedStars[3]));
+            composition.Width = 940;
+            await NativeAcceptance.WaitAsync(() => activeRatingFlyout is null && host.Visibility == Visibility.Visible &&
+                Focused(buttons[3]));
+            NativeRequire(checks, "pickerFocusMovesToWideStars", badge.Visibility == Visibility.Collapsed);
+            composition.Width = 460;
+            await NativeAcceptance.WaitAsync(() => badge.Visibility == Visibility.Visible && host.Visibility == Visibility.Collapsed);
+            NativeRequire(checks, "wideStarFocusMovesToBadge", Focused(badge));
+            invokeBadge.Invoke();
+            await NativeAcceptance.WaitAsync(() => activeRatingFlyout?.Content is StackPanel panel && panel.IsLoaded);
+            queueIndex = 0;
+            playbackVersion++;
+            UpdatePlayerRating();
+            await NativeAcceptance.WaitAsync(() => activeRatingFlyout is null);
+            NativeRequire(checks, "trackChangeDismissesCompactPicker", writes.Count == 3 && BadgeContent().Children[1] is TextBlock { Text: "5" });
+            queue.Clear();
+            queueIndex = -1;
+            ResetRatings(null);
+            NativeRequire(checks, "emptyCompactBadgeDisabled", !badge.IsEnabled && BadgeContent().Children.Count == 1);
+        }
+        finally { composition.ClearValue(FrameworkElement.WidthProperty); }
+        composition.Width = 940;
+        root.UpdateLayout();
         NativeRequire(checks, "emptyStarsRemainVisible", host.Visibility == Visibility.Visible && Filled() == 0 && buttons.All(b => !b.IsEnabled));
+        composition.ClearValue(FrameworkElement.WidthProperty);
     }
 
     private static bool NativeVaultIsEmpty()

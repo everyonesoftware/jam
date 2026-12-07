@@ -200,8 +200,8 @@ test('footer removes volume and repeat while keeping Play and the Queue launcher
   assert.match(shell, /Glyph="&#xE8FD;" FontSize="26"/);
   assert.match(shell, /Text="Queue" FontSize="18"/);
   const transport = shell.split('x:Name="PlayerTransportRow"')[1]?.split('x:Name="PlayerSeekRow"')[0] ?? '';
-  assert.match(transport, /<Grid Grid.Column="2"[^>]*>\s*<Grid\.ColumnDefinitions>\s*<ColumnDefinition Width="Auto"\/><ColumnDefinition Width="\*"\/>[\s\S]*?<\/StackPanel>\s*<Button Grid.Column="1" x:Name="QueueButton"[^>]*HorizontalAlignment="Right"[^>]*VerticalAlignment="Center"/);
-  assert.match(shell, /<Grid Grid.Row="1" x:Name="PlayerSeekRow"[\s\S]*?<Grid Grid.Column="1"[^>]*ColumnSpacing="8"[^>]*>[\s\S]*?x:Name="SeekSlider"/);
+  assert.match(transport, /<Grid Grid.Column="2"[^>]*>\s*<Grid\.ColumnDefinitions>\s*<ColumnDefinition Width="Auto"\/><ColumnDefinition Width="\*"\/>[\s\S]*?<\/Button>\s*<Button Grid.Column="1" x:Name="QueueButton"[^>]*HorizontalAlignment="Right"[^>]*VerticalAlignment="Center"/);
+  assert.match(shell, /x:Name="PlayerTimeline"[^>]*HorizontalAlignment="Center"[\s\S]*?<Slider Grid.Row="1" Grid.Column="1" x:Name="SeekSlider"/);
   assert.match(shell, /Grid.Column="1" x:Name="PlayButton"/);
   assert.match(transport, /Grid.Column="2"[^>]*[\s\S]*x:Name="NextButton"/);
   assert.doesNotMatch(transport, /RepeatButton|RepeatQueueButton|RepeatSongButton/);
