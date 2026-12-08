@@ -9,8 +9,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.os.Build
+import android.view.KeyEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.core.view.WindowCompat
@@ -28,6 +31,59 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ThemeFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun compactPickerAlignsSelectorsAndDismissesOnFlavorSelection() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val preferences = context.getSharedPreferences("jam_theme", Context.MODE_PRIVATE)
+        val previousFlavor = preferences.getString("flavor", null)
+        val previousMode = preferences.getString("mode", null)
+        check(preferences.edit().remove("flavor").remove("mode").commit())
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                openSettings()
+                val appearance = compose.onNodeWithTag("theme-appearance-selector")
+                val flavor = compose.onNodeWithTag("theme-flavor-selector")
+                flavor.performScrollTo().assertTextEquals("Strawberry")
+                val modeBounds = appearance.fetchSemanticsNode().boundsInRoot
+                val flavorBounds = flavor.fetchSemanticsNode().boundsInRoot
+                val modeLabel = choice("Appearance").fetchSemanticsNode().boundsInRoot
+                val flavorLabel = choice("Flavor").fetchSemanticsNode().boundsInRoot
+                assertTrue(modeLabel.right < modeBounds.left && flavorLabel.right < flavorBounds.left)
+                assertEquals(modeBounds.center.y, modeLabel.center.y, 1f)
+                assertEquals(flavorBounds.center.y, flavorLabel.center.y, 1f)
+                assertEquals(modeBounds.right, flavorBounds.right, 1f)
+                choice("Light").performTouchInput { click() }.assertIsSelected()
+                flavor.performTouchInput { click() }
+                val sheet = compose.onNodeWithTag("theme-flavor-sheet")
+                sheet.assertIsDisplayed()
+                compose.onNodeWithTag("theme-flavor-strawberry").assertIsSelected()
+                compose.onNodeWithTag("theme-flavor-blueberry").performScrollTo().performTouchInput { click() }
+                sheet.assertDoesNotExist()
+                flavor.assertTextEquals("Blueberry")
+                choice("Light").assertIsSelected()
+                assertEquals("blueberry", preferences.getString("flavor", null))
+                flavor.performTouchInput { click() }
+                compose.onNodeWithTag("theme-flavor-blueberry").assertIsSelected().performTouchInput { click() }
+                sheet.assertDoesNotExist()
+                flavor.assertTextEquals("Blueberry")
+
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+                flavor.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+                flavor.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+                compose.onNodeWithTag("theme-flavor-blueberry").assertIsSelected().assertIsFocused()
+                    .performKeyInput { pressKey(Key.DirectionDown) }
+                compose.onNodeWithTag("theme-flavor-apricot").assertIsFocused().assertIsNotSelected()
+                    .performKeyInput { pressKey(Key.Enter) }
+                sheet.assertDoesNotExist()
+                flavor.assertIsFocused().assertTextEquals("Apricot")
+                choice("Light").assertIsSelected()
+            }
+        } finally {
+            check(preferences.edit().putString("flavor", previousFlavor).putString("mode", previousMode).commit())
+            ActivityScenario.launch(MainActivity::class.java).close()
+        }
+    }
 
     @Test fun launcherIconFollowsSettingsAndRepairsManifestDefaultsOnLaunch() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -47,7 +103,7 @@ class ThemeFlowTest {
                 for (mode in listOf("Dark", "Light")) {
                     choice(mode).performScrollTo().performClick().assertIsSelected()
                     for (flavor in listOf("Strawberry", "Blackberry", "Blueberry", "Apricot", "Orange", "Apple")) {
-                        choice(flavor).performScrollTo().performClick().assertIsSelected()
+                        selectFlavor(flavor)
                         val entry = launcherEntry(context)
                         if (mode == "Dark" && flavor == "Strawberry") {
                             assertEquals(default.iconResource, entry.iconResource)
@@ -72,7 +128,7 @@ class ThemeFlowTest {
                 assertEquals(saved.iconResource, launcherEntry(context).iconResource)
                 openSettings()
                 choice("Dark").performScrollTo().performClick().assertIsSelected()
-                choice("Strawberry").performScrollTo().performClick().assertIsSelected()
+                selectFlavor("Strawberry")
                 assertEquals(default.iconResource, launcherEntry(context).iconResource)
             }
         } finally {
@@ -121,21 +177,21 @@ class ThemeFlowTest {
             ActivityScenario.launch(MainActivity::class.java).use { activity ->
             openSettings()
             choice("Dark").assertIsSelected()
-            choice("Strawberry").assertIsSelected()
+            assertFlavor("Strawberry")
             assertBackground(Color(0xFF23181D))
             assertSystemBars(activity, light = false)
 
-            choice("Blueberry").performScrollTo().performClick().assertIsSelected()
+            selectFlavor("Blueberry")
             choice("Dark").assertIsSelected()
             assertBackground(Color(0xFF171F2E))
             choice("Light").performClick().assertIsSelected()
-            choice("Blueberry").assertIsSelected()
+            assertFlavor("Blueberry")
             assertBackground(Color(0xFFEAF0FF))
             assertSystemBars(activity, light = true)
 
             compose.onNodeWithTag("updates-check").performScrollTo().assertIsDisplayed()
             assertBackground(Color(0xFFEAF0FF))
-            choice("Blueberry").performScrollTo().assertIsSelected()
+            assertFlavor("Blueberry")
             choice("Light").assertIsSelected()
             compose.onNodeWithContentDescription("Back").performClick()
             compose.onNodeWithTag("welcome-logo").assertIsDisplayed()
@@ -152,7 +208,7 @@ class ThemeFlowTest {
     private fun verifyReopenedTheme() {
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
             openSettings()
-            choice("Blueberry").performScrollTo().assertIsSelected()
+            assertFlavor("Blueberry")
             choice("Light").performScrollTo().assertIsSelected()
             assertBackground(Color(0xFFEAF0FF))
             assertSystemBars(activity, light = true)
@@ -165,6 +221,16 @@ class ThemeFlowTest {
     }
 
     private fun choice(label: String) = compose.onNodeWithText(label)
+
+    private fun assertFlavor(label: String) = compose.onNodeWithTag("theme-flavor-selector")
+        .performScrollTo().assertTextEquals(label)
+
+    private fun selectFlavor(label: String) {
+        compose.onNodeWithTag("theme-flavor-selector").performScrollTo().performClick()
+        compose.onNodeWithTag("theme-flavor-${label.lowercase()}").performScrollTo().performClick()
+        compose.onNodeWithTag("theme-flavor-sheet").assertDoesNotExist()
+        assertFlavor(label)
+    }
 
     private fun assertBackground(expected: Color) {
         val pixels = compose.onRoot().captureToImage().toPixelMap()

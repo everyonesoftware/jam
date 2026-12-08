@@ -144,11 +144,15 @@ class UpdateScreensTest {
         org.junit.Assert.assertTrue(updates.bottom <= theme.top)
         compose.onNodeWithText("Dark").performScrollTo().assertIsSelected()
         compose.onNodeWithText("Light").assertIsNotSelected()
-        compose.onNodeWithText("Strawberry").performScrollTo().assertIsSelected()
-        listOf("Strawberry", "Blackberry", "Blueberry", "Apricot", "Orange", "Apple").forEach { label ->
-            val tile = compose.onNodeWithText(label).performScrollTo().assertHeightIsAtLeast(48.dp)
-            if (label != "Strawberry") tile.assertIsNotSelected()
+        compose.onNodeWithTag("theme-flavor-selector").performScrollTo().assertTextEquals("Strawberry").performClick()
+        compose.onNodeWithTag("theme-flavor-sheet").assertIsDisplayed()
+        listOf("strawberry", "blackberry", "blueberry", "apricot", "orange", "apple").forEach { flavor ->
+            val option = compose.onNodeWithTag("theme-flavor-$flavor").performScrollTo().assertHeightIsAtLeast(48.dp)
+            if (flavor == "strawberry") option.assertIsSelected() else option.assertIsNotSelected()
         }
+        compose.onNodeWithContentDescription("Close flavor picker").performScrollTo().performClick()
+        compose.onNodeWithTag("theme-flavor-sheet").assertDoesNotExist()
+        compose.onNodeWithTag("theme-flavor-selector").assertTextEquals("Strawberry")
         compose.onNodeWithText("Original").assertDoesNotExist()
         compose.onNodeWithText("Connection").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Add another server").assertExists()
