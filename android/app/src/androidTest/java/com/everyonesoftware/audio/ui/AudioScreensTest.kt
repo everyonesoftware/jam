@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -1250,7 +1251,6 @@ class AudioScreensTest {
     @Test fun ratingFlyoutDoesNotConsumeTheFirstOutsideTap() {
         render(playerState())
         compose.onNodeWithTag("player-rating").performTouchInput { click() }
-        compose.onNodeWithTag("rating-4").performTouchInput { click() }
         compose.onNodeWithTag("rating-4").assertIsDisplayed()
         compose.onNodeWithTag("player-metadata").performTouchInput { click() }
         compose.onNodeWithTag("rating-4").assertDoesNotExist()
@@ -1260,7 +1260,7 @@ class AudioScreensTest {
         compose.onNodeWithTag("player-next").performTouchInput { click() }
         compose.onNodeWithTag("rating-4").assertDoesNotExist()
         compose.runOnIdle {
-            assertEquals(listOf(4), actions.ratings)
+            assertTrue(actions.ratings.isEmpty())
             assertEquals(1, actions.nextCalls)
         }
     }
@@ -1276,6 +1276,8 @@ class AudioScreensTest {
         compose.runOnIdle {
             state.value = state.value.copy(ratingError = "The server could not save your rating. Check the connection and try again.")
         }
+        compose.onNodeWithText("Retry").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("player-rating").performClick()
         (1..5).forEach { value ->
             val star = compose.onNodeWithTag("rating-$value").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
                 .fetchSemanticsNode().boundsInRoot
@@ -1289,20 +1291,45 @@ class AudioScreensTest {
         compose.onNodeWithTag("player-rating-flyout").assertDoesNotExist()
     }
 
-    @Test fun exposedArtworkDismissesRatingWhileTheSaveMessageIsVisible() {
+    @Test fun pendingRatingAnimatesInsideTheCollapsedBadgeWithoutStatusText() {
         val state = mutableStateOf(playerState())
         compose.setContent { AudioTheme { AudioApp(state.value, actions) { null } } }
         compose.onNodeWithTag("player-rating").performClick()
         compose.onNodeWithTag("rating-4").performClick()
-        compose.runOnIdle { state.value = state.value.copy(ratingBusy = true) }
-        val art = compose.onNodeWithTag("player-artwork")
-        val artBounds = art.fetchSemanticsNode().boundsInRoot
-        val firstStar = compose.onNodeWithTag("rating-1").fetchSemanticsNode().boundsInRoot
-        val saving = compose.onNodeWithText("Saving rating…").fetchSemanticsNode().boundsInRoot
-        assertTrue(firstStar.center.x < saving.left)
-        art.performTouchInput { click(Offset(firstStar.center.x - artBounds.left, saving.center.y - artBounds.top)) }
-        compose.onNodeWithTag("player-rating-flyout").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(listOf(4), actions.ratings) }
+        val badge = compose.onNodeWithTag("player-rating")
+        val bounds = badge.fetchSemanticsNode().boundsInRoot
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnIdle { state.value = state.value.copy(ratingPending = RatingTarget(session.connectionId, song.id)) }
+            compose.mainClock.advanceTimeBy(80)
+            badge.assertIsNotEnabled()
+            assertEquals(bounds, badge.fetchSemanticsNode().boundsInRoot)
+            compose.onNodeWithText("Saving rating…").assertDoesNotExist()
+            val before = badge.captureToImage().toPixelMap()
+            compose.mainClock.advanceTimeBy(300)
+            val after = badge.captureToImage().toPixelMap()
+            assertTrue((0 until before.width).any { x -> (0 until before.height).any { y -> before[x, y] != after[x, y] } })
+            badge.performTouchInput { click() }
+            compose.onNodeWithTag("player-rating-flyout").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(listOf(4), actions.ratings) }
+            compose.runOnIdle {
+                state.value = state.value.copy(session = session.copy(queue = listOf(song.copy(id = "different-song"))))
+            }
+            compose.mainClock.advanceTimeBy(32)
+            val otherSong = badge.captureToImage().toPixelMap()
+            compose.mainClock.advanceTimeBy(300)
+            val otherSongLater = badge.captureToImage().toPixelMap()
+            assertTrue((0 until otherSong.width).all { x -> (0 until otherSong.height).all { y -> otherSong[x, y] == otherSongLater[x, y] } })
+            compose.runOnIdle { state.value = state.value.copy(ratingPending = null) }
+            compose.mainClock.advanceTimeBy(32)
+            badge.assertIsEnabled()
+            val settled = badge.captureToImage().toPixelMap()
+            compose.mainClock.advanceTimeBy(300)
+            val later = badge.captureToImage().toPixelMap()
+            assertTrue((0 until settled.width).all { x -> (0 until settled.height).all { y -> settled[x, y] == later[x, y] } })
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     @Test fun ratingChoicesCannotBeTappedBeforeTheRailRevealsThem() {
@@ -1324,17 +1351,21 @@ class AudioScreensTest {
     @Test fun tappingRatingCallsParentWithoutMutatingTheSessionSong() {
         render(playerState())
         compose.onNodeWithTag("player-rating").performClick()
-        compose.onNodeWithTag("rating-4").performClick()
+        compose.onNodeWithTag("rating-4").performTouchInput { click() }
+        compose.onNodeWithTag("player-rating-flyout").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Rate song, 2 of 5 stars").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(listOf(4), actions.ratings)
             assertEquals(2, session.queue.single().userRating)
         }
     }
 
-    @Test fun tappingTheSelectedStarSendsZeroToParent() {
+    @Test fun tappingTheSelectedStarSendsZeroAndDismisses() {
         render(playerState())
         compose.onNodeWithTag("player-rating").performClick()
-        compose.onNodeWithTag("rating-2").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("rating-2").assertIsSelected().performTouchInput { click() }
+        compose.onNodeWithTag("player-rating-flyout").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Rate song, 2 of 5 stars").assertIsDisplayed()
         compose.runOnIdle { assertEquals(listOf(0), actions.ratings) }
     }
 
@@ -1343,14 +1374,17 @@ class AudioScreensTest {
         compose.setContent { AudioTheme { AudioApp(state.value, actions, artworkUrl = { null }) } }
         compose.onNodeWithTag("player-rating").performClick()
         compose.onNodeWithTag("rating-4").performClick()
-        compose.runOnIdle { state.value = state.value.copy(ratingBusy = true) }
-        (1..5).forEach { compose.onNodeWithTag("rating-$it").assertIsNotEnabled() }
-        compose.onNodeWithText("Saving rating…").assertIsDisplayed()
+        compose.runOnIdle { state.value = state.value.copy(ratingPending = RatingTarget(session.connectionId, song.id)) }
+        compose.onNodeWithTag("player-rating-flyout").assertDoesNotExist()
+        compose.onNodeWithTag("player-rating").assertIsNotEnabled()
         compose.runOnIdle {
-            state.value = state.value.copy(ratingBusy = false, ratingError = "Test rating save failed")
+            state.value = state.value.copy(ratingPending = null, ratingError = "Test rating save failed")
         }
         compose.onNodeWithText("Test rating save failed").assertIsDisplayed()
+        compose.onNodeWithTag("player-rating-flyout").assertDoesNotExist()
+        compose.onNodeWithTag("player-rating").performClick()
         compose.onNodeWithText("Retry").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("player-rating-flyout").assertDoesNotExist()
         compose.runOnIdle {
             assertEquals(listOf(4, 4), actions.ratings)
             assertEquals(2, state.value.session!!.queue.single().userRating)

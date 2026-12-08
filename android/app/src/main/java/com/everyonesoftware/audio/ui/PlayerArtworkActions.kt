@@ -1,7 +1,11 @@
 package com.everyonesoftware.audio.ui
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -21,9 +25,13 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -45,6 +53,7 @@ internal fun PlayerArtworkActions(
     song: Song,
     ratingOpen: Boolean,
     openRating: () -> Unit,
+    dismissRating: () -> Unit,
     onRailPositioned: (LayoutCoordinates) -> Unit,
     onFeedbackPositioned: (LayoutCoordinates) -> Unit,
     modifier: Modifier = Modifier,
@@ -53,8 +62,11 @@ internal fun PlayerArtworkActions(
     var attempted by rememberSaveable(state.session?.connectionId, song.id) { mutableStateOf<Int?>(null) }
     val confirmed = song.userRating
     val colors = MaterialTheme.colorScheme
+    val pending = state.ratingPending
+    val savingThisSong = pending != null && pending.connectionId == state.session?.connectionId && pending.songId == song.id
 
     fun submit(value: Int) {
+        dismissRating()
         attempted = value
         actions.rateSong(value)
     }
@@ -69,24 +81,19 @@ internal fun PlayerArtworkActions(
         Column(Modifier.align(Alignment.BottomEnd).padding(horizontal = artworkInset).padding(bottom = artworkInset)
             .width(ratingRailWidth),
             horizontalAlignment = Alignment.End) {
-            if (ratingOpen && (state.ratingBusy || error != null)) {
+            if (error != null && pending == null) {
                 // Leave the top-right artwork action reachable even when feedback wraps on a short display.
                 Box(Modifier.heightIn(max = feedbackHeight).padding(end = ratingTarget + 4.dp, bottom = 4.dp)) {
                     Surface(Modifier.onGloballyPositioned(onFeedbackPositioned),
                         shape = MaterialTheme.shapes.small, color = colors.surfaceContainerHigh) {
                         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp)) {
-                            if (state.ratingBusy) {
-                                Text("Saving rating…", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall)
-                            }
-                            error?.let { message ->
-                                Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error, style = MaterialTheme.typography.bodySmall)
-                                attempted?.let { value -> TextButton({ submit(value) }, enabled = !state.ratingBusy) { Text("Retry") } }
-                            }
+                            Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error, style = MaterialTheme.typography.bodySmall)
+                            attempted?.let { value -> TextButton({ submit(value) }) { Text("Retry") } }
                         }
                     }
                 }
             }
-            RatingRail(confirmed, ratingOpen, state.ratingBusy, openRating, Modifier.onGloballyPositioned(onRailPositioned)) { value ->
+            RatingRail(confirmed, ratingOpen, pending != null, savingThisSong, openRating, Modifier.onGloballyPositioned(onRailPositioned)) { value ->
                 submit(if (value == confirmed) 0 else value)
             }
         }
@@ -94,7 +101,7 @@ internal fun PlayerArtworkActions(
 }
 
 @Composable
-private fun RatingRail(confirmed: Int, open: Boolean, busy: Boolean, onOpen: () -> Unit, modifier: Modifier, onRate: (Int) -> Unit) {
+private fun RatingRail(confirmed: Int, open: Boolean, busy: Boolean, savingThisSong: Boolean, onOpen: () -> Unit, modifier: Modifier, onRate: (Int) -> Unit) {
     val expansion by animateFloatAsState(if (open) 1f else 0f, tween(240, easing = FastOutSlowInEasing), label = "rating rail")
     val revealed by remember { derivedStateOf { expansion >= 1f } }
     val colors = MaterialTheme.colorScheme
@@ -134,10 +141,12 @@ private fun RatingRail(confirmed: Int, open: Boolean, busy: Boolean, onOpen: () 
             Button(onOpen, Modifier.align(Alignment.CenterEnd).size(maxWidth / 5, ratingTarget)
                 .graphicsLayer { alpha = 1f - expansion }.testTag("player-rating").semantics {
                     contentDescription = "Rate song, ${if (confirmed > 0) "$confirmed of 5 stars" else "not rated"}"
-                }, shape = CircleShape,
+                    if (savingThisSong) stateDescription = "Saving rating"
+                    liveRegion = LiveRegionMode.Polite
+                }, enabled = !busy, shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White),
                 contentPadding = PaddingValues(0.dp)) {
-                RatingBadge(confirmed)
+                RatingBadge(confirmed, savingThisSong)
             }
         } else if (!revealed) {
             // Keep the anchor visible until the fifth star takes its place.
@@ -151,9 +160,34 @@ private fun RatingRail(confirmed: Int, open: Boolean, busy: Boolean, onOpen: () 
 }
 
 @Composable
-private fun RatingBadge(confirmed: Int) {
-    Icon(if (confirmed > 0) Icons.Default.Star else Icons.Outlined.StarBorder, null, Modifier.size(20.dp),
-        tint = if (confirmed > 0) MaterialTheme.colorScheme.primary else Color.White)
+private fun RatingBadge(confirmed: Int, busy: Boolean = false) {
+    val accent = MaterialTheme.colorScheme.primary
+    val phase = if (busy) rememberInfiniteTransition(label = "Saving rating").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(800, easing = LinearEasing)), label = "Star band",
+    ) else null
+    val band = if (phase == null) Modifier else Modifier.drawWithCache {
+        // Match the Material Star's 24-unit silhouette beneath its outline.
+        val vertices = floatArrayOf(12f, 17.27f, 18.18f, 21f, 16.54f, 13.97f, 22f, 9.24f,
+            14.81f, 8.63f, 12f, 2f, 9.19f, 8.63f, 2f, 9.24f, 7.46f, 13.97f, 5.82f, 21f)
+        val star = Path().apply {
+            moveTo(vertices[0] * size.width / 24f, vertices[1] * size.height / 24f)
+            for (i in 2 until vertices.size step 2) lineTo(vertices[i] * size.width / 24f, vertices[i + 1] * size.height / 24f)
+            close()
+        }
+        val cycle = size.height * 22f / 24f
+        val clear = accent.copy(alpha = 0f)
+        val stripe = Brush.verticalGradient(0f to clear, 8f / 22f to clear, 9f / 22f to accent,
+            16f / 22f to accent, 17f / 22f to clear, 1f to clear, endY = cycle, tileMode = TileMode.Repeated)
+        onDrawWithContent {
+            clipPath(star) {
+                translate(top = -cycle * phase.value) { drawRect(stripe, size = Size(size.width, size.height + cycle)) }
+            }
+            drawContent()
+        }
+    }
+    Icon(if (confirmed > 0 && !busy) Icons.Default.Star else Icons.Outlined.StarBorder, null, Modifier.size(20.dp).then(band),
+        tint = if (confirmed > 0) accent else Color.White)
     if (confirmed > 0) Text("$confirmed", Modifier.padding(start = 4.dp), color = Color.White,
         style = MaterialTheme.typography.labelLarge, maxLines = 1)
 }

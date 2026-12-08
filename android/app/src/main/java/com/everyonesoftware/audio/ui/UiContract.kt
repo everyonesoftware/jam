@@ -35,6 +35,8 @@ data class PlaylistEditor(
     val unconfirmed: Boolean = false,
 )
 
+data class RatingTarget(val connectionId: String, val songId: String)
+
 data class AudioUiState(
     val booting: Boolean = true,
     val screen: Screen = Screen.WELCOME,
@@ -88,7 +90,7 @@ data class AudioUiState(
     val positionMs: Long = 0,
     val durationMs: Long = 0,
     val mediaOutput: MediaOutputState = MediaOutputState(),
-    val ratingBusy: Boolean = false,
+    val ratingPending: RatingTarget? = null,
     val ratingError: String? = null,
     val storage: com.everyonesoftware.audio.data.SongCacheState = com.everyonesoftware.audio.data.SongCacheState(),
     val selectedOfflineCollection: com.everyonesoftware.audio.data.OfflineCollection? = null,

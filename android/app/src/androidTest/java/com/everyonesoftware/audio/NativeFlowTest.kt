@@ -315,15 +315,21 @@ class NativeFlowTest {
         Assert.assertTrue(requests.any { it.requestUrl?.encodedPath?.endsWith("/stream.view") == true })
         compose.onNodeWithTag("player-rating").performClick()
         compose.onNodeWithTag("rating-4").performClick()
+        compose.onNodeWithTag("player-rating-flyout").assertDoesNotExist()
         compose.waitUntil(15_000) { graph.session.value?.queue?.getOrNull(graph.session.value!!.index)?.userRating == 4 }
+        compose.onNodeWithContentDescription("Rate song, 4 of 5 stars").assertIsDisplayed().performClick()
         compose.onNodeWithTag("rating-4").assertIsSelected()
         compose.onNodeWithTag("rating-4").performClick()
+        compose.onNodeWithTag("player-rating-flyout").assertDoesNotExist()
         compose.waitUntil(15_000) { graph.session.value?.queue?.getOrNull(graph.session.value!!.index)?.userRating == 0 }
+        compose.onNodeWithContentDescription("Rate song, not rated").assertIsDisplayed().performClick()
         compose.onNodeWithTag("rating-4").performClick()
+        compose.onNodeWithTag("player-rating-flyout").assertDoesNotExist()
         compose.waitUntil(15_000) { graph.session.value?.queue?.getOrNull(graph.session.value!!.index)?.userRating == 4 }
+        compose.onNodeWithContentDescription("Rate song, 4 of 5 stars").assertIsDisplayed().performClick()
         compose.onNodeWithTag("rating-4").assertIsSelected()
         capture("native-player-rating-expanded")
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithContentDescription("Rate song, 4 of 5 stars").assertIsDisplayed()
         capture("native-player")
         Assert.assertEquals(4, ratings[original.queue[original.index].id])

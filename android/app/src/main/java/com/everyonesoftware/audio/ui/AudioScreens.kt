@@ -853,6 +853,7 @@ private fun Player(state: AudioUiState, actions: AudioUiActions, artworkUrl: (St
                     // Letterbox on short viewports so all five targets remain on the artwork surface.
                     val frameWidth = maxOf(side, PlayerRatingMinArtworkWidth).coerceAtMost(maxWidth)
                     PlayerArtworkActions(state, actions, song, ratingOpen, { updateRatingOpen(true) },
+                        dismissRating = ::dismissRating,
                         onRailPositioned = { ratingRailCoordinates = it },
                         onFeedbackPositioned = { ratingFeedbackCoordinates = it },
                         modifier = Modifier.size(frameWidth, side)) {

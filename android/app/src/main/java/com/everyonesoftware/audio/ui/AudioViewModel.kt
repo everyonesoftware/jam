@@ -1287,10 +1287,10 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
     override fun rateSong(rating: Int) {
         val session = graph.session.value ?: return
         val song = session.queue.getOrNull(session.index) ?: return
-        if (current.value.ratingBusy || rating !in 0..5) return
+        if (current.value.ratingPending != null || rating !in 0..5) return
         val credentials = graph.credentials.value ?: return
         val client = graph.clientFor(credentials)
-        current.update { it.copy(ratingBusy = true, ratingError = null) }
+        current.update { it.copy(ratingPending = RatingTarget(session.connectionId, song.id), ratingError = null) }
         viewModelScope.launch {
             try {
                 val confirmed = client.rateSong(song.id, rating)
@@ -1301,7 +1301,7 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { if (isRatingTarget(session.connectionId, song.id)) current.update { it.copy(ratingError = safeMessage(error)) } }
-            finally { current.update { it.copy(ratingBusy = false) } }
+            finally { current.update { it.copy(ratingPending = null) } }
         }
     }
 
