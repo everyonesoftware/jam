@@ -35,48 +35,14 @@
       <Setter Property="BorderThickness" Value="0"/><Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/>
       <Setter Property="MinWidth" Value="0"/><Setter Property="Padding" Value="0"/><Setter Property="CornerRadius" Value="5"/>
     </Style>
-    <!-- Keep the native Expander header part and automation/keyboard behavior;
-         only its visual arrangement differs from the filled SDK card. -->
-    <Style x:Key="PlayedDisclosureStyle" TargetType="Expander">
+    <Style x:Key="QueueJumpStyle" TargetType="Button">
       <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="8,0,6,0"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-      <Setter Property="Template"><Setter.Value>
-        <ControlTemplate TargetType="Expander">
-          <Grid>
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <VisualStateManager.VisualStateGroups>
-              <VisualStateGroup x:Name="ExpandStates">
-                <VisualState x:Name="ExpandDown"><VisualState.Setters>
-                  <Setter Target="ExpanderContent.Visibility" Value="Visible"/>
-                  <Setter Target="PlayedChevron.Data" Value="M 0,0 L 6,6 L 12,0 L 10.5,-1.5 L 6,3 L 1.5,-1.5 Z"/>
-                </VisualState.Setters></VisualState>
-                <VisualState x:Name="CollapseUp"/>
-              </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
-            <Border BorderBrush="{StaticResource SettingsCardBorder}" BorderThickness="0,0,0,1">
-              <ToggleButton x:Name="ExpanderHeader" MinHeight="54" Padding="10,0" Background="Transparent" BorderThickness="0" CornerRadius="0"
-                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" UseSystemFocusVisuals="True"
-                            IsEnabled="{TemplateBinding IsEnabled}" IsChecked="{Binding Path=IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
-                <ToggleButton.Resources>
-                  <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="Transparent"/>
-                </ToggleButton.Resources>
-                <Grid ColumnSpacing="8">
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                  <PathIcon x:Name="PlayedChevron" Width="12" Height="12" VerticalAlignment="Center" Data="M 0,0 L 6,6 L 0,12 L -1.5,10.5 L 3,6 L -1.5,1.5 Z"/>
-                  <ContentPresenter Grid.Column="1" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
-                </Grid>
-              </ToggleButton>
-            </Border>
-            <Border x:Name="ExpanderContentClip" Grid.Row="1">
-              <Border x:Name="ExpanderContent" Visibility="Collapsed" Background="Transparent">
-                <Border.RenderTransform><CompositeTransform/></Border.RenderTransform>
-                <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalContentAlignment="Stretch"/>
-              </Border>
-            </Border>
-          </Grid>
-        </ControlTemplate>
-      </Setter.Value></Setter>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
     <Style x:Key="JamChoiceStyle" TargetType="RadioButton">
       <Setter Property="MinWidth" Value="0"/>
@@ -302,12 +268,53 @@
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <Grid Margin="0,0,0,12">
           <TextBlock Text="Queue" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4">
-            <ToggleButton x:Name="RepeatQueueButton" Content="&#xE8EE;" Style="{StaticResource TransportToggleStyle}" IsEnabled="False" AutomationProperties.Name="Repeat queue" ToolTipService.ToolTip="Repeat queue"/>
-            <Button x:Name="CloseQueueButton" Content="&#xE8BB;" Style="{StaticResource TransportButtonStyle}" AutomationProperties.Name="Close queue"/>
-          </StackPanel>
+          <Button x:Name="CloseQueueButton" Content="&#xE8BB;" HorizontalAlignment="Right" Style="{StaticResource TransportButtonStyle}" AutomationProperties.Name="Close queue"/>
         </Grid>
-        <ListView Grid.Row="1" x:Name="QueueList" ItemTemplate="{StaticResource DetailRowTemplate}" SelectionMode="Single" IsItemClickEnabled="True"/>
+        <Grid Grid.Row="1" x:Name="QueueSections" Background="Transparent">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="52"/><RowDefinition x:Name="PlayedSpace" Height="0"/>
+            <RowDefinition Height="52"/><RowDefinition x:Name="CurrentQueueSpace" Height="0"/>
+            <RowDefinition Height="52"/><RowDefinition x:Name="UpNextSpace" Height="*"/>
+          </Grid.RowDefinitions>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="48"/></Grid.ColumnDefinitions>
+            <Button x:Name="PlayedJump" Style="{StaticResource QueueJumpStyle}" AutomationProperties.Name="Played" AutomationProperties.HeadingLevel="Level3">
+              <Grid>
+                <TextBlock Text="Played" FontSize="14" VerticalAlignment="Center"/>
+                <TextBlock x:Name="PlayedCount" FontSize="12" Foreground="{StaticResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+              </Grid>
+            </Button>
+            <ToggleButton Grid.Column="1" x:Name="RepeatQueueButton" Content="&#xE8EE;" HorizontalAlignment="Center" Style="{StaticResource TransportToggleStyle}" IsEnabled="False" AutomationProperties.Name="Repeat queue" ToolTipService.ToolTip="Repeat queue"/>
+          </Grid>
+          <Canvas Grid.Row="1" x:Name="PlayedViewport">
+            <ListView x:Name="PlayedList" AutomationProperties.Name="Played songs" ItemTemplate="{StaticResource DetailRowTemplate}" SelectionMode="Single" IsItemClickEnabled="True"/>
+          </Canvas>
+          <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="48"/></Grid.ColumnDefinitions>
+            <Button x:Name="NowPlayingJump" Style="{StaticResource QueueJumpStyle}" AutomationProperties.Name="Now playing" AutomationProperties.HeadingLevel="Level3">
+              <TextBlock Text="Now playing" FontSize="14"/>
+            </Button>
+            <ToggleButton Grid.Column="1" x:Name="RepeatSongButton" HorizontalAlignment="Center" Style="{StaticResource TransportToggleStyle}" IsEnabled="False" AutomationProperties.Name="Repeat song" ToolTipService.ToolTip="Repeat song"/>
+          </Grid>
+          <Canvas Grid.Row="3" x:Name="CurrentQueueViewport">
+            <ListView x:Name="CurrentQueueList" AutomationProperties.Name="Current song" ItemTemplate="{StaticResource DetailRowTemplate}" SelectionMode="Single" IsItemClickEnabled="True"/>
+          </Canvas>
+          <Grid Grid.Row="4">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="48"/></Grid.ColumnDefinitions>
+            <Button x:Name="UpNextJump" Style="{StaticResource QueueJumpStyle}" AutomationProperties.Name="Up next" AutomationProperties.HeadingLevel="Level3">
+              <Grid>
+                <TextBlock Text="Up next" FontSize="14" VerticalAlignment="Center"/>
+                <TextBlock x:Name="UpNextCount" FontSize="12" Foreground="{StaticResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+              </Grid>
+            </Button>
+            <Button Grid.Column="1" x:Name="QueueShuffle" Width="48" Height="48" MinWidth="48" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Right" IsEnabled="False" AutomationProperties.Name="Shuffle Up next" ToolTipService.ToolTip="Shuffle Up next">
+              <SymbolIcon Symbol="Shuffle"/>
+            </Button>
+          </Grid>
+          <Canvas Grid.Row="5" x:Name="UpNextViewport">
+            <ListView x:Name="QueueList" AutomationProperties.Name="Upcoming songs" ItemTemplate="{StaticResource DetailRowTemplate}" SelectionMode="Single" IsItemClickEnabled="True"/>
+          </Canvas>
+        </Grid>
       </Grid>
     </Border>
   </Grid>

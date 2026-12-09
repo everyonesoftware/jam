@@ -7,18 +7,19 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 const read = name => readFileSync(new URL(`../Music.App/${name}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const main = read('MainWindow.cs'), shell = read('Shell.xaml');
+const scroll = read('MainWindow.QueueScroll.cs');
 const method = name => main.slice(main.indexOf(`private ${name}`), main.indexOf('\n    private ', main.indexOf(`private ${name}`) + 1));
 
 test('Up next owns a fenced native one-shot icon Button, never a global shuffle toggle', () => {
   for (const file of ['MainWindow.cs', 'MainWindow.Offline.cs', 'MainWindow.CollectionTransport.cs', 'Shell.xaml'])
     assert.doesNotMatch(read(file), /ShuffleButton|VolumeSlider/);
-  const heading = method('Grid CreateUpNextHeading()');
-  assert.match(heading, /new Button/);
-  assert.match(heading, /Symbol.Shuffle/);
-  assert.match(heading, /Width = 48, Height = 48/);
-  assert.match(heading, /HorizontalAlignment = HorizontalAlignment.Right/);
-  assert.match(heading, /SetName\(shuffle, "Shuffle Up next"\)/);
-  assert.match(heading, /SetToolTip\(shuffle, "Shuffle Up next"\)/);
+  const heading = method('void BindQueueShuffle()');
+  const shuffle = shell.match(/<Button[^>]*x:Name="QueueShuffle"[^>]*>[\s\S]*?<\/Button>/)?.[0] ?? '';
+  assert.match(shuffle, /<SymbolIcon Symbol="Shuffle"/);
+  assert.match(shuffle, /Width="48" Height="48"/);
+  assert.match(shuffle, /HorizontalAlignment="Right"/);
+  assert.match(shuffle, /AutomationProperties.Name="Shuffle Up next"/);
+  assert.match(shuffle, /ToolTipService.ToolTip="Shuffle Up next"/);
   assert.match(heading, /CanShufflePending/);
   assert.match(heading, /ReferenceEquals\(capturedQueue, queue\)/);
   assert.match(heading, /ReferenceEquals\(order, playbackOrder\)/);
@@ -28,12 +29,12 @@ test('Up next owns a fenced native one-shot icon Button, never a global shuffle 
   assert.match(heading, /SavePlayback\(\); ScheduleCache\(allowCurrentHandoff: false\); RenderQueue\(\)/);
   assert.match(read('MainWindow.Offline.cs'), /if \(allowCurrentHandoff\) HandoffCompletedSong\(song.Id, scheduledPlaybackVersion\)/);
   assert.doesNotMatch(heading, /SelectTrack|player\.|IsChecked|ToggleButton/);
-  assert.match(main, /entry.Heading == "Up next".*CreateUpNextHeading\(\)/);
+  assert.match(scroll, /C<Button>\("QueueShuffle"\).Click \+= .*queueShuffleAction\?\.Invoke\(\)/);
   assert.match(main, /RemainingOrder = playbackOrder\?\.RemainingOrder/);
   assert.match(main, /playbackOrder = PlaybackOrder.Restore\(saved\)/);
   assert.match(read('MainWindow.Offline.cs'), /new PlaybackOrder\(queue, queueIndex,/);
   assert.match(read('MainWindow.Offline.cs'), /playbackOrder.ConfigureRepeat\(repeatMode\)/);
-  assert.match(method('void RenderQueue()'), /else entries.Add\(new\(queue, Heading: "Up next"\)\)/);
+  assert.match(method('void RenderQueue()'), /Message: order is null \? "No songs queued\." : "End of queue"/);
   const constructor = main.slice(main.indexOf('public MainWindow()'), main.indexOf('private async Task InitializeAsync()'));
   assert.match(constructor, /RenderQueue\(\)/);
 });
@@ -107,8 +108,8 @@ class Harness {
 test('same-account reconnect refreshes cached shuffle availability and stale controls retain live guards', () => {
   const render = method('void RenderQueue()');
   const state = render.slice(render.indexOf('string state ='), render.indexOf('\n        if (ReferenceEquals'));
-  const enabled = method('Grid CreateUpNextHeading()').match(/IsEnabled = ([^}]+) };/)[1];
-  const heading = method('Grid CreateUpNextHeading()');
+  const heading = method('void BindQueueShuffle()');
+  const enabled = heading.match(/IsEnabled = ([^;]+);/)[1];
   const click = heading.slice(heading.indexOf('            if (closed'), heading.indexOf('\n        };'));
   const connect = method('async Task ConnectAsync()');
   const cleanup = connect.slice(connect.indexOf('            candidate?.Dispose();'), connect.lastIndexOf('\n        }'));
@@ -175,22 +176,11 @@ class Harness {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('Played uses a transparent left-chevron native Expander disclosure with right-aligned count', () => {
-  const played = method('Expander CreatePlayedExpander()');
-  assert.match(played, /PlayedDisclosureStyle/);
-  assert.match(played, /header.Children.Add\(Text\("Played", 14\)\)/);
-  assert.match(played, /HorizontalAlignment = HorizontalAlignment.Right/);
-  assert.match(played, /MaxHeight = 240/);
-  const style = shell.slice(shell.indexOf('<Style x:Key="PlayedDisclosureStyle"'), shell.indexOf('</Style>', shell.indexOf('<Style x:Key="PlayedDisclosureStyle"')));
-  assert.match(style, /TargetType="Expander"/);
-  assert.match(style, /Background" Value="Transparent"/);
-  assert.match(style, /BorderThickness="0,0,0,1"/);
-  assert.match(style, /x:Name="ExpanderHeader"/);
-  assert.match(style, /IsExpanded, Mode=TwoWay/);
-  assert.match(style, /x:Name="PlayedChevron"/);
-  assert.match(style, /MinHeight="54"/);
-  assert.match(style, /x:Name="ExpandDown"/);
-  assert.match(style, /x:Name="CollapseUp"/);
+test('Played uses a flat native jump button with right-aligned count instead of a disclosure', () => {
+  const played = shell.match(/<Button[^>]*x:Name="PlayedJump"[^>]*>[\s\S]*?<\/Button>/)?.[0] ?? '';
+  assert.match(played, /x:Name="PlayedCount"[^>]*HorizontalAlignment="Right"/);
+  assert.match(shell, /<Style x:Key="QueueJumpStyle" TargetType="Button">\s*<Setter Property="Background" Value="Transparent"\/>\s*<Setter Property="BorderThickness" Value="0"\/>/);
+  assert.match(scroll, /C<Button>\("PlayedJump"\).Click.*JumpQueue\(QueueSection.Played\)/);
 });
 
 test('footer removes volume and repeat while keeping Play and the Queue launcher aligned', () => {
@@ -208,13 +198,10 @@ test('footer removes volume and repeat while keeping Play and the Queue launcher
   assert.doesNotMatch(read('MainWindow.PlayerControls.cs'), /VolumeSlider/);
 });
 
-test('repeat is split between the Queue header and the trailing edge of Now playing', () => {
+test('repeat is split between the Played header and the trailing edge of Now playing', () => {
   const pane = shell.split('x:Name="QueuePane"')[1]?.split('</Border>')[0] ?? '';
-  assert.match(pane, /<ToggleButton[^>]*x:Name="RepeatQueueButton"[^>]*AutomationProperties.Name="Repeat queue"[^>]*\/>\s*<Button[^>]*x:Name="CloseQueueButton"/);
-  assert.match(main, /entry.Heading == "Now playing".*CreateNowPlayingHeading\(entry\)/);
-  const now = method('Grid CreateNowPlayingHeading(QueueEntry entry)');
-  assert.match(now, /SetName\(repeat, "Repeat song"\)/);
-  assert.match(now, /Grid.SetColumn\(repeat, 1\)/);
+  assert.match(pane, /x:Name="PlayedJump"[\s\S]*?<\/Button>\s*<ToggleButton Grid.Column="1" x:Name="RepeatQueueButton"[^>]*AutomationProperties.Name="Repeat queue"/);
+  assert.match(pane, /x:Name="NowPlayingJump"[\s\S]*?<\/Button>\s*<ToggleButton Grid.Column="1" x:Name="RepeatSongButton"[^>]*AutomationProperties.Name="Repeat song"/);
 });
 
 test('natural completion honors repeat song without intercepting manual Next', () => {
@@ -237,7 +224,7 @@ test('native acceptance checks the real shuffle action and materialized cold res
   assert.match(driver, /shufflePreservesSource/);
   assert.match(driver, /shuffleChangesOnlyPending/);
   assert.match(driver, /remainingOrderRestoration/);
-  assert.match(driver, /playedDisclosureExpansion/);
+  assert.match(driver, /playedHeaderJump/);
   assert.match(driver, /pendingOccurrenceRows/);
   assert.match(driver, /pendingRows\.Select\(x => x\.PendingOffset\)/);
 });

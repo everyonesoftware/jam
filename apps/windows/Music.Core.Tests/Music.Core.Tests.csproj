@@ -4,6 +4,7 @@
     <Compile Include="../Music.App/StartupDiagnostics.cs" Link="StartupDiagnostics.cs" />
     <Compile Include="../Music.App/LibraryArtworkTrace.cs" Link="LibraryArtworkTrace.cs" />
     <Compile Include="../Music.App/JamTheme.cs" Link="JamTheme.cs" />
+    <Compile Include="../Music.App/QueueScrollLayout.cs" Link="QueueScrollLayout.cs" />
     <EmbeddedResource Include="../../../shared/themes/jam-palettes.json" LogicalName="Music.App.jam-palettes.json" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageReference Include="xunit" Version="2.9.3" />

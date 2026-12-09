@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.everyonesoftware.audio.R
 import com.everyonesoftware.audio.data.Album
+import com.everyonesoftware.audio.data.ListeningSession
 import com.everyonesoftware.audio.data.Playlist
 import com.everyonesoftware.audio.data.Song
 import com.everyonesoftware.audio.data.CollectionKind
@@ -979,57 +980,88 @@ private fun Settings(state: AudioUiState, actions: AudioUiActions) {
 @Composable
 private fun Queue(state: AudioUiState, actions: AudioUiActions, artworkUrl: (String?) -> String?) {
     val session = state.session
-    val canRepeat = !state.loading && session != null && state.connection?.id == session.connectionId &&
-        session.index in session.queue.indices
-    var playedOpen by rememberSaveable(session?.connectionId, session?.queueId) { mutableStateOf(false) }
+    val queueSize = session?.queue?.size ?: 0
+    val currentIndex = session?.index?.takeIf { it in session.queue.indices }
+    val canChangeQueue = currentIndex != null && !state.loading && state.connection?.id == session?.connectionId
+    val nextStart = currentIndex?.plus(1) ?: queueSize
+    val nextCount = queueSize - nextStart
+    val occurrences = remember(session?.occurrenceIds, queueSize) { session?.occurrences.orEmpty() }
+    val history = remember(session?.played, occurrences) {
+        val indexByOccurrence = occurrences.withIndex().associate { it.value to it.index }
+        session?.played.orEmpty().mapNotNull(indexByOccurrence::get)
+    }
     Column(Modifier.fillMaxSize()) {
-        Header("Queue", session?.playlistName.orEmpty(), beforeSettings = {
-            if (session?.queue?.isNotEmpty() == true) {
-                QueueRepeat(RepeatScope.QUEUE, session.repeatMode, canRepeat) { actions.toggleRepeat(RepeatScope.QUEUE, session) }
-            }
-        }, back = { actions.showScreen(Screen.PLAYER) })
-        LazyColumn(Modifier.weight(1f).testTag("queue-songs"), contentPadding = PaddingValues(bottom = 12.dp)) {
-            if (session == null || session.queue.isEmpty()) item { Hint("No listening queue yet.") }
-            else {
-                item("played-toggle") {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("queue-played-toggle")
-                        .clickable { playedOpen = !playedOpen }.semantics { stateDescription = if (playedOpen) "Expanded" else "Collapsed" },
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (playedOpen) Icons.Default.ExpandMore else Icons.Default.ChevronRight, null)
-                        Text("Played", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                        Hint("${session.played.size} ${if (session.played.size == 1) "song" else "songs"}")
+        Header("Queue", session?.playlistName.orEmpty(), back = { actions.showScreen(Screen.PLAYER) })
+        key(session?.connectionId, session?.queueId) {
+            QueueScrollViewport(
+                Modifier.weight(1f).fillMaxWidth(),
+                playedRowCount = history.size.coerceAtLeast(1), hasCurrent = currentIndex != null,
+                upcomingRowCount = nextCount + 1,
+                header = { section, modifier, expanded, jump ->
+                    QueueHeader(section, modifier, expanded, jump, history.size, nextCount, currentIndex != null,
+                        canChangeQueue, session, actions)
+                },
+                playedKey = { visit -> if (history.isEmpty()) "empty" else "${occurrences[history[visit]]}:$visit" },
+                upcomingKey = { row -> if (row == nextCount) "end" else occurrences[nextStart + row] },
+                current = {
+                    if (currentIndex != null) key(occurrences[currentIndex]) {
+                        QueueSong(state, session, currentIndex, occurrences[currentIndex], true, actions, artworkUrl, "current")
                     }
-                }
-                if (playedOpen) {
-                    if (session.playedIndices.isEmpty()) item("played-empty") { Hint("No songs played yet.", Modifier.padding(vertical = 12.dp)) }
-                    items(session.playedIndices.size, key = { "played-$it" }) { visit ->
-                        QueueSong(state, session, session.playedIndices[visit], false, actions, artworkUrl, "played-$visit")
+                },
+                played = { visit ->
+                    if (history.isEmpty() || session == null) Hint("No songs played yet.")
+                    else {
+                        val index = history[visit]
+                        QueueSong(state, session, index, occurrences[index], false, actions, artworkUrl, "played-$visit")
                     }
-                }
-                item("current-label") {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { Text("Now playing", style = MaterialTheme.typography.titleSmall) }
-                        QueueRepeat(RepeatScope.SONG, session.repeatMode, canRepeat) { actions.toggleRepeat(RepeatScope.SONG, session) }
+                },
+                upcoming = { row ->
+                    if (queueSize == 0 || session == null) Hint("No listening queue yet.")
+                    else if (row == nextCount) Hint("End of ${if (session.sourceType == "album") "album" else "queue"}")
+                    else {
+                        val index = nextStart + row
+                        QueueSong(state, session, index, occurrences[index], false, actions, artworkUrl, "next-$row")
                     }
-                }
-                item("current") { QueueSong(state, session, session.index, true, actions, artworkUrl, "current") }
-                item("up-next") {
-                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Up next", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                        IconButton(actions::shuffleUpNext, Modifier.size(48.dp).testTag("queue-shuffle-up-next"),
-                            enabled = !state.loading && state.connection?.id == session.connectionId &&
-                                session.index in session.queue.indices && session.queue.size - session.index - 1 >= 2) {
-                            Icon(Icons.Default.Shuffle, "Shuffle Up next")
-                        }
-                    }
-                }
-                items((session.queue.size - session.index - 1).coerceAtLeast(0), key = { "next-$it" }) { offset ->
-                    QueueSong(state, session, session.index + 1 + offset, false, actions, artworkUrl, "next-$offset")
-                }
-                item("end") { Hint("End of ${if (session.sourceType == "album") "album" else "queue"}", Modifier.padding(vertical = 20.dp)) }
-            }
+                },
+            )
         }
         ErrorMessage(state.error)
+    }
+}
+
+@Composable
+private fun QueueHeader(
+    section: QueueSection, modifier: Modifier, expanded: Boolean, jump: () -> Unit,
+    playedCount: Int, nextCount: Int, hasCurrent: Boolean, canChangeQueue: Boolean,
+    session: ListeningSession?, actions: AudioUiActions,
+) {
+    val (title, count) = when (section) {
+        QueueSection.PLAYED -> "Played" to playedCount
+        QueueSection.CURRENT -> "Now playing" to null
+        QueueSection.UP_NEXT -> "Up next" to nextCount
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button,
+            enabled = section != QueueSection.CURRENT || hasCurrent, onClick = jump)
+            .semantics {
+                heading()
+                stateDescription = if (expanded) "Expanded" else "Collapsed"
+            }, verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (count != null) Text("$count ${if (count == 1) "song" else "songs"}",
+                Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        if (section == QueueSection.UP_NEXT) {
+            IconButton(actions::shuffleUpNext, Modifier.size(48.dp).testTag("queue-shuffle-up-next"),
+                enabled = canChangeQueue && nextCount >= 2) { Icon(Icons.Default.Shuffle, "Shuffle Up next") }
+        } else {
+            val scope = if (section == QueueSection.PLAYED) RepeatScope.QUEUE else RepeatScope.SONG
+            QueueRepeat(scope, session?.repeatMode ?: 0, canChangeQueue) {
+                session?.let { actions.toggleRepeat(scope, it) }
+            }
+        }
     }
 }
 
@@ -1049,18 +1081,19 @@ private fun QueueRepeat(scope: RepeatScope, mode: Int, enabled: Boolean, onClick
 }
 
 @Composable
-private fun QueueSong(state: AudioUiState, session: com.everyonesoftware.audio.data.ListeningSession, index: Int, current: Boolean, actions: AudioUiActions, artworkUrl: (String?) -> String?, tag: String) {
+private fun QueueSong(state: AudioUiState, session: ListeningSession, index: Int, occurrence: Int, current: Boolean, actions: AudioUiActions, artworkUrl: (String?) -> String?, tag: String) {
     val song = session.queue.getOrNull(index) ?: return
-    Row(Modifier.fillMaxWidth().heightIn(min = 76.dp)
+    Row(Modifier.fillMaxSize()
         .background(if (current) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background)
         .padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).heightIn(min = 76.dp).testTag("queue-$tag")
-            .clickable { actions.playQueueSong(session.connectionId, session.queueId, session.occurrences[index]) }
-            .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.weight(1f).fillMaxHeight().testTag("queue-$tag")
+            .clickable { actions.playQueueSong(session.connectionId, session.queueId, occurrence) }
+            .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Artwork(song.coverArtId, artworkUrl, Modifier.size(if (current) 52.dp else 44.dp))
             Column(Modifier.weight(1f)) {
                 SavedTitle(song.title, song.id in state.storage.downloadedSongs, MaterialTheme.typography.titleMedium, maxLines = 2)
-                Hint(song.artist)
+                Text(song.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (current) QueueEqualizer(state.playing)
             else Hint(timeLabel(song.durationSeconds * 1000L))

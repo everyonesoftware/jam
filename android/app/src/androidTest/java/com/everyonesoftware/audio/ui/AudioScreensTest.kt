@@ -8,15 +8,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -25,6 +29,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.performTextInput
@@ -212,11 +219,12 @@ class AudioScreensTest {
             val heading = compose.onNodeWithText("Now playing").fetchSemanticsNode().boundsInRoot
             val repeat = repeatSong.fetchSemanticsNode().boundsInRoot
             val shuffle = compose.onNodeWithTag("queue-shuffle-up-next").fetchSemanticsNode().boundsInRoot
-            val settings = compose.onNodeWithTag("settings-gear").fetchSemanticsNode().boundsInRoot
             val all = repeatQueue.fetchSemanticsNode().boundsInRoot
-            assertTrue(repeat.left > heading.right && kotlin.math.abs(repeat.center.y - heading.center.y) < 2f)
+            val played = compose.onNodeWithText("Played").fetchSemanticsNode().boundsInRoot
+            assertTrue(repeat.left >= heading.right && kotlin.math.abs(repeat.center.y - heading.center.y) < 2f)
             assertTrue(kotlin.math.abs(repeat.center.x - shuffle.center.x) < 2f)
-            assertTrue(all.right <= settings.left && kotlin.math.abs(all.center.y - settings.center.y) < 2f)
+            assertTrue("Repeat queue trails Played, not the app bar", all.left > played.left && kotlin.math.abs(all.center.y - played.center.y) < 2f)
+            assertTrue(kotlin.math.abs(all.center.x - shuffle.center.x) < 2f)
             compose.onNodeWithContentDescription("Current song, playing", useUnmergedTree = true).assertIsDisplayed()
             compose.runOnIdle { state.value = state.value.copy(playing = false) }
             compose.onNodeWithContentDescription("Current song, paused", useUnmergedTree = true).assertIsDisplayed()
@@ -277,11 +285,139 @@ class AudioScreensTest {
         compose.onNodeWithText("Started visit").assertDoesNotExist()
         compose.onNodeWithText("Earlier but skipped").assertDoesNotExist()
         compose.onNodeWithText("3").assertDoesNotExist()
-        compose.onNodeWithTag("queue-played-toggle").performClick()
+        compose.onNodeWithText("Played").performClick()
         compose.onNodeWithText("Started visit").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(Triple(connection.id, "queue", 1), actions.queueSongs.single()) }
-        compose.onNodeWithTag("queue-played-toggle").performClick()
+        val expanded = compose.onNodeWithText("Started visit").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("Played").performClick()
+        assertEquals(expanded, compose.onNodeWithText("Started visit").fetchSemanticsNode().boundsInRoot)
+        compose.onNodeWithText("Now playing").performClick()
         compose.onNodeWithText("Started visit").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun queueJumpsAcrossListsWithoutOpeningCurrentAndKeepsHeadersVisibleWhileBrowsing() {
+        val saved = ListeningSession(connection.id, "p", "Playlist", List(50) { song.copy(title = "Track $it") },
+            index = 24, played = (0 until 24).toList())
+        render(playerState().copy(screen = Screen.QUEUE, session = saved))
+        fun headers() {
+            listOf("Played", "Now playing", "Up next", "24 songs", "25 songs").forEach {
+                compose.onNodeWithText(it).assertIsDisplayed()
+            }
+            compose.onNodeWithTag("queue-shuffle-up-next").assertIsDisplayed()
+            compose.onNodeWithTag("queue-repeat-all").assertIsDisplayed()
+            compose.onNodeWithTag("queue-repeat-song").assertIsDisplayed()
+        }
+        fun tap(label: String) = compose.onNodeWithText(label).performTouchInput { click() }
+        headers()
+        compose.onNodeWithTag("queue-current").assertIsDisplayed()
+        compose.onNodeWithText("Track 25").assertIsDisplayed()
+        compose.onNodeWithText("Track 23").assertDoesNotExist()
+        tap("Up next")
+        val up = compose.onNodeWithText("Up next").fetchSemanticsNode().boundsInRoot
+        val now = compose.onNodeWithText("Now playing").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("queue-current").assertDoesNotExist()
+        scrollQueueBy(160f)
+        headers()
+        assertEquals(up, compose.onNodeWithText("Up next").fetchSemanticsNode().boundsInRoot)
+        assertEquals(now, compose.onNodeWithText("Now playing").fetchSemanticsNode().boundsInRoot)
+        val deepUpcoming = compose.onNodeWithText("Track 28").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        tap("Up next")
+        assertEquals(deepUpcoming, compose.onNodeWithText("Track 28").fetchSemanticsNode().boundsInRoot)
+        compose.mainClock.autoAdvance = false
+        try {
+            tap("Played")
+            repeat(18) {
+                compose.mainClock.advanceTimeBy(16)
+                headers()
+                compose.onNodeWithTag("queue-current").assertDoesNotExist()
+            }
+        } finally { compose.mainClock.autoAdvance = true }
+        val latest = compose.onNodeWithText("Track 23").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val older = compose.onNodeWithText("Track 22").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(older.bottom <= latest.top)
+        captureOutputEvidence("queue-browse-played", compose.onRoot())
+        val playedNow = compose.onNodeWithText("Now playing").fetchSemanticsNode().boundsInRoot
+        scrollQueueBy(-160f)
+        headers()
+        assertEquals(playedNow, compose.onNodeWithText("Now playing").fetchSemanticsNode().boundsInRoot)
+        compose.onNodeWithText("Track 23").assertDoesNotExist()
+        val deepPlayed = compose.onNodeWithText("Track 20").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        tap("Played")
+        assertEquals(deepPlayed, compose.onNodeWithText("Track 20").fetchSemanticsNode().boundsInRoot)
+        compose.mainClock.autoAdvance = false
+        try {
+            tap("Up next")
+            repeat(18) {
+                compose.mainClock.advanceTimeBy(16)
+                headers()
+                compose.onNodeWithTag("queue-current").assertDoesNotExist()
+            }
+        } finally { compose.mainClock.autoAdvance = true }
+        compose.onNodeWithText("Track 25").assertIsDisplayed()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_TAB)
+        val current = compose.onNodeWithText("Now playing")
+        current.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        current.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        current.assertIsFocused()
+        compose.onNodeWithTag("queue-current").assertIsDisplayed()
+    }
+
+    @Test fun queueManualHandoffRevealsCurrentBeforeTheDestinationInEitherDirection() {
+        val saved = ListeningSession(connection.id, "p", "Playlist", List(70) { song.copy(title = "Track $it") },
+            index = 34, played = (0 until 34).toList())
+        render(playerState().copy(screen = Screen.QUEUE, session = saved))
+        fun currentHeight() = compose.onNodeWithTag("queue-current").fetchSemanticsNode().boundsInRoot.height
+        val fullHeight = currentHeight()
+        val step = fullHeight / 2
+        val viewport = compose.onNodeWithTag("queue-songs")
+        compose.onNodeWithText("Up next").performClick()
+        viewport.performTouchInput { down(center); moveBy(Offset(0f, step)) }
+        val partialHeight = currentHeight()
+        assertTrue(partialHeight in 1f..(fullHeight - 1))
+        compose.onNodeWithText("Track 33").assertDoesNotExist()
+        viewport.performTouchInput { moveBy(Offset(0f, -step / 2)) }
+        assertTrue(currentHeight() in 1f..(partialHeight - 1))
+        compose.onNodeWithText("Track 33").assertDoesNotExist()
+        viewport.performTouchInput { moveBy(Offset(0f, fullHeight + step / 2)); cancel() }
+        assertEquals(fullHeight, currentHeight(), 1f)
+        compose.onNodeWithTag("queue-played-33").assertIsDisplayed()
+        captureOutputEvidence("queue-manual-handoff", compose.onRoot())
+        val up = compose.onNodeWithText("Up next").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("Now playing").performClick()
+        assertEquals(up, compose.onNodeWithText("Up next").fetchSemanticsNode().boundsInRoot)
+
+        compose.onNodeWithText("Played").performClick()
+        viewport.performTouchInput { down(center); moveBy(Offset(0f, -step)) }
+        assertTrue(currentHeight() in 1f..(fullHeight - 1))
+        compose.onNodeWithText("Track 35").assertDoesNotExist()
+        viewport.performTouchInput { moveBy(Offset(0f, -fullHeight)); cancel() }
+        assertEquals(fullHeight, currentHeight(), 1f)
+        compose.onNodeWithTag("queue-next-0").assertIsDisplayed()
+    }
+
+    @Test fun queueEmptyStatesRetainTheirHeadersAndDisableUnavailableControls() {
+        val saved = ListeningSession(connection.id, "a", "Album", listOf(song), sourceType = "album")
+        val state = mutableStateOf(playerState().copy(screen = Screen.QUEUE, session = null))
+        compose.setContent { AudioTheme { AudioApp(state.value, actions) { null } } }
+        listOf("Played", "Now playing", "Up next", "No listening queue yet.").forEach {
+            compose.onNodeWithText(it).assertIsDisplayed()
+        }
+        compose.onNodeWithTag("queue-repeat-all").assertIsNotEnabled()
+        compose.onNodeWithTag("queue-repeat-song").assertIsNotEnabled()
+        compose.onNodeWithTag("queue-shuffle-up-next").assertIsNotEnabled()
+        compose.onNodeWithTag("mini-player").assertDoesNotExist()
+        compose.runOnIdle { state.value = state.value.copy(session = saved) }
+        compose.onNodeWithText("End of album").assertIsDisplayed()
+        compose.onNodeWithTag("mini-player").assertIsDisplayed()
+        compose.onNodeWithText("Played").performClick()
+        compose.onNodeWithText("No songs played yet.").assertIsDisplayed()
+        compose.onNodeWithText("Up next").assertIsDisplayed()
+    }
+
+    private fun scrollQueueBy(delta: Float) {
+        compose.onNodeWithTag("queue-songs").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, delta) }
+        compose.waitForIdle()
     }
 
     @Test fun pullToRefreshWorksOnBrowsePagesIncludingEmptyCollectionsButNotDownloads() {

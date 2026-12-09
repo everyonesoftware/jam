@@ -37,18 +37,14 @@ test('actual native Playing evidence is source and generation fenced, not MediaO
   assert.match(previous, /playbackOrder\?\.Ended != true && player.PlaybackSession.Position.TotalSeconds > 3/);
 });
 
-test('queue uses lazy data rows and bounded native Played expander above current and future', () => {
-  assert.match(shell, /x:Name="QueueList"[^>]*ItemTemplate="\{StaticResource DetailRowTemplate\}"/);
+test('queue uses three bounded native lists with lazy data rows and actual Played visit identity', () => {
+  for (const name of ['PlayedList', 'CurrentQueueList', 'QueueList'])
+    assert.match(shell, new RegExp(`x:Name="${name}"[^>]*ItemTemplate="\\{StaticResource DetailRowTemplate\\}"`));
   assert.match(main, /list.ContainerContentChanging \+=/);
   assert.match(main, /args.InRecycleQueue/);
-  assert.match(main, /new Expander/);
-  assert.match(main, /AutomationProperties.SetName\(expander, "Played songs"\)/);
-  assert.match(main, /MaxHeight = 240/);
-  assert.match(main, /playedList.ItemsSource = playbackOrder/);
   assert.match(main, /SelectPlayed\(entry.VisitId/);
   const render = main.slice(main.indexOf('private void RenderQueue()'), main.indexOf('private void UpdateTransport()'));
+  assert.match(render, /order\?\.Played.Select\(x => new QueueEntry\(queue, x.Index, VisitId: x.Id\)\)/);
   assert.match(render, /list.ItemsSource = entries/);
-  assert.ok(render.indexOf('"Played"') < render.indexOf('"Now playing"'));
-  assert.ok(render.indexOf('"Now playing"') < render.indexOf('"Up next"'));
   assert.doesNotMatch(render, /new QueueSongRow|SongCell\(|\.Items.Add\(/);
 });

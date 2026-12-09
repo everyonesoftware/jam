@@ -5,6 +5,7 @@ import './up-next-shuffle.test.mjs';
 import './player-controls.test.mjs';
 import './taskbar-playback.test.mjs';
 import './played-queue.test.mjs';
+import './queue-scroll.test.mjs';
 import './updates-card.test.mjs';
 import './update-changelog.test.mjs';
 import './collection-transport.test.mjs';
@@ -257,9 +258,11 @@ test('unrealized song covers release decoded images and restore their placeholde
   assert.match(unloaded, /fallback.Visibility = Visibility.Visible/);
 });
 
-test('both queue lists reserve a right gutter for the overlay scrollbar', () => {
-  assert.match(source, /InitializeQueueList\(C<ListView>\("QueueList"\)\)/);
-  assert.match(method('CreatePlayedExpander'), /InitializeQueueList\(playedList\)/);
+test('all native queue lists use the shared bounded song-list initializer', () => {
+  const scroll = readFileSync(new URL('MainWindow.QueueScroll.cs', app), 'utf8');
+  for (const name of ['PlayedList', 'CurrentQueueList', 'QueueList'])
+    assert.match(scroll, new RegExp(`CreateQueueBody\\("${name}"`));
+  assert.match(scroll, /InitializeQueueList\(list\)/);
   assert.match(method('InitializeQueueList'), /list\.Padding = new Thickness\(0, 0, 16, 0\)/);
 });
 
@@ -282,8 +285,8 @@ test('queue lazily realizes occurrence-identified artwork rows and reuses unchan
   const queue = method('RenderQueue');
   assert.match(queue, /ReferenceEquals\(renderedQueue, queue\)/);
   assert.match(queue, /renderedQueueState == state\) return/);
-  assert.match(queue, /FindIndex\(x => x.Current\)/);
-  assert.match(queue, /list.SelectedIndex = renderedSelection/);
+  assert.match(queue, /new\(queue, queueIndex, Current: true\)/);
+  assert.match(queue, /currentQueueBody.List.SelectedIndex = current \? 0 : -1/);
   assert.doesNotMatch(queue, /SongCell\(|CreateQueueSong\(/);
 });
 

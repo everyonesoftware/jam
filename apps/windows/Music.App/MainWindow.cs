@@ -35,12 +35,10 @@ public sealed partial class MainWindow : Window
     private bool artistsLoaded;
     private List<Song> songs = new(), queue = new();
     private List<Song>? renderedQueue;
-    private int renderedQueueCount = -1, renderedSelection = -1;
+    private int renderedQueueCount = -1;
     private string renderedQueueState = "";
-    private bool playedExpanded;
     private RepeatMode repeatMode;
     private bool syncingRepeat;
-    private WeakReference<ToggleButton>? repeatSongControl;
     private Windows.Foundation.TypedEventHandler<MediaPlaybackSession, object>? startedHandler;
     private string page = "library", mode = "grid", query = "";
     private int queueIndex = -1, songOffset, tickCount;
@@ -101,7 +99,6 @@ public sealed partial class MainWindow : Window
         C<Button>("PlayButton").Click += (_, _) => TogglePlayback();
         C<Button>("PreviousButton").Click += (_, _) => Previous();
         C<Button>("NextButton").Click += (_, _) => Step(1);
-        WireRepeatToggle(C<ToggleButton>("RepeatQueueButton"), RepeatMode.Queue);
         C<Slider>("SeekSlider").ValueChanged += (_, e) =>
         {
             if (!updatingSeek && queueIndex >= 0)
@@ -118,7 +115,7 @@ public sealed partial class MainWindow : Window
         C<Button>("OutputButton").Click += async (_, _) => await ChooseOutputAsync();
         C<Button>("QueueButton").Click += (_, _) => C<Border>("QueuePane").Visibility = C<Border>("QueuePane").Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         C<Button>("CloseQueueButton").Click += (_, _) => { C<Border>("QueuePane").Visibility = Visibility.Collapsed; C<Button>("QueueButton").Focus(FocusState.Programmatic); };
-        InitializeQueueList(C<ListView>("QueueList"));
+        InitializeQueueSections();
         InitializeDetailList();
         InitializeArtistAlbums();
         InitializeNavigation();
@@ -157,7 +154,7 @@ public sealed partial class MainWindow : Window
         timer.Interval = TimeSpan.FromSeconds(1);
         timer.Tick += (_, _) => Tick();
         root.Loaded += async (_, _) => { if (!initialized) { initialized = true; await InitializeAsync(); } };
-        Closed += (_, _) => { ReleaseJamTheme(); ReleaseLibraryScrollHost(); Shutdown(); };
+        Closed += (_, _) => { ReleaseJamTheme(); ReleaseLibraryScrollHost(); StopQueueJump(); Shutdown(); };
         AppWindow.Closing += (_, _) => ClearJamTaskbarIcon();
 
         SetNavigation();
@@ -1021,7 +1018,7 @@ public sealed partial class MainWindow : Window
     {
         if (tracks.Count == 0 || client is null || index < 0 || index >= tracks.Count) return;
         playbackOrder = null;
-        playedExpanded = false;
+        ResetQueueScroll();
         queue = tracks.ToList(); SelectTrack(index, true);
     }
     private async void SelectTrack(int index, bool play, double position = 0)
@@ -1171,7 +1168,7 @@ public sealed partial class MainWindow : Window
         if (index is int next) { SelectTrack(next, true); return; }
         playbackOrder!.Finish(); playIntended = false; player.Pause(); RenderQueue(); SavePlayback(); UpdateTransport();
     }
-    private sealed record QueueEntry(List<Song> Queue, int Index = -1, string? Heading = null, long VisitId = 0, bool Current = false, int PendingOffset = -1);
+    private sealed record QueueEntry(List<Song> Queue, int Index = -1, string? Message = null, long VisitId = 0, bool Current = false, int PendingOffset = -1);
     private void InitializeQueueList(ListView list)
     {
         // Inset the items, not the scrollbar, so the native overlay has its own gutter.
@@ -1179,25 +1176,22 @@ public sealed partial class MainWindow : Window
         var itemStyle = new Style(typeof(ListViewItem));
         itemStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
         itemStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
+        itemStyle.Setters.Add(new Setter(FrameworkElement.HeightProperty, QueueRowHeight));
         list.ItemContainerStyle = itemStyle;
         list.ContainerContentChanging += (_, args) =>
         {
             if (args.ItemContainer.ContentTemplateRoot is not Grid host) return;
-            if (repeatSongControl?.TryGetTarget(out var repeat) == true &&
-                host.Children.FirstOrDefault() is Grid recycledHeading && recycledHeading.Children.Contains(repeat))
-                repeatSongControl = null;
             host.Children.Clear();
             args.ItemContainer.ContextFlyout = null;
             AutomationProperties.SetName(args.ItemContainer, "");
             if (args.InRecycleQueue || closed || args.Item is not QueueEntry entry || !ReferenceEquals(entry.Queue, queue)) return;
-            if (entry.Heading == "Played") host.Children.Add(CreatePlayedExpander());
-            else if (entry.Heading == "Up next") host.Children.Add(CreateUpNextHeading());
-            else if (entry.Heading == "Now playing") host.Children.Add(CreateNowPlayingHeading(entry));
-            else if (entry.Heading is not null)
+            args.ItemContainer.IsHitTestVisible = entry.Message is null;
+            args.ItemContainer.IsTabStop = entry.Message is null;
+            if (entry.Message is not null)
             {
-                var heading = Text(entry.Heading, 12, true); heading.Margin = new Thickness(8, 16, 8, 8);
-                AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
-                host.Children.Add(heading);
+                var message = Text(entry.Message, 12, true);
+                message.Margin = new Thickness(8, 0, 8, 0);
+                host.Children.Add(message);
             }
             else
             {
@@ -1243,24 +1237,6 @@ public sealed partial class MainWindow : Window
             entry.Index < queue.Count && ReferenceEquals(queue[entry.Index], song) && C<Border>("QueuePane").Visibility == Visibility.Visible);
         return row;
     }
-    private Grid CreateNowPlayingHeading(QueueEntry entry)
-    {
-        var heading = new Grid { MinHeight = 36, Margin = new Thickness(8, 8, 6, 4) };
-        heading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var title = Text(entry.Heading!, 12, true);
-        AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
-        heading.Children.Add(title);
-        var repeat = new ToggleButton { Content = ((char)Symbol.RepeatOne).ToString(),
-            Style = (Style)root.Resources["TransportToggleStyle"], VerticalAlignment = VerticalAlignment.Center,
-            IsChecked = repeatMode.HasFlag(RepeatMode.Song), IsEnabled = CanChangeRepeat };
-        AutomationProperties.SetName(repeat, "Repeat song");
-        ToolTipService.SetToolTip(repeat, "Repeat song");
-        repeatSongControl = new(repeat);
-        WireRepeatToggle(repeat, RepeatMode.Song);
-        Grid.SetColumn(repeat, 1); heading.Children.Add(repeat);
-        return heading;
-    }
 
     private bool CanChangeRepeat => !closed && !accountChangePending && queueIndex >= 0;
 
@@ -1269,8 +1245,7 @@ public sealed partial class MainWindow : Window
         void Changed(object sender, RoutedEventArgs args)
         {
             if (syncingRepeat) return;
-            if (scope == RepeatMode.Song && (repeatSongControl?.TryGetTarget(out var current) != true ||
-                current != toggle || playbackOrder?.Ended == true)) return;
+            if (scope == RepeatMode.Song && playbackOrder?.Ended == true) return;
             if (!CanChangeRepeat) { UpdateRepeatControls(); return; }
             var next = toggle.IsChecked == true ? repeatMode | scope : repeatMode & ~scope;
             if (next == repeatMode) return;
@@ -1289,94 +1264,63 @@ public sealed partial class MainWindow : Window
             var repeat = C<ToggleButton>("RepeatQueueButton");
             repeat.IsChecked = repeatMode.HasFlag(RepeatMode.Queue);
             repeat.IsEnabled = CanChangeRepeat;
-            if (repeatSongControl?.TryGetTarget(out var song) == true)
-            {
-                song.IsChecked = repeatMode.HasFlag(RepeatMode.Song);
-                song.IsEnabled = CanChangeRepeat && playbackOrder?.Ended != true;
-            }
+            var song = C<ToggleButton>("RepeatSongButton");
+            song.IsChecked = repeatMode.HasFlag(RepeatMode.Song);
+            song.IsEnabled = CanChangeRepeat && playbackOrder?.Ended != true;
         }
         finally { syncingRepeat = false; }
     }
 
-    private Grid CreateUpNextHeading()
+    private void BindQueueShuffle()
     {
         var capturedQueue = queue;
         var order = playbackOrder;
         var owner = connectionLease;
-        var heading = new Grid { MinHeight = 54, Margin = new Thickness(8, 8, 0, 0) };
-        heading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var title = Text("Up next", 14); title.VerticalAlignment = VerticalAlignment.Center;
-        AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
-        heading.Children.Add(title);
-        var shuffle = new Button { Content = new SymbolIcon(Symbol.Shuffle), Width = 48, Height = 48,
-            MinWidth = 48, Padding = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent),
-            BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Right,
-            IsEnabled = !closed && !accountChangePending && order?.CanShufflePending == true };
-        AutomationProperties.SetName(shuffle, "Shuffle Up next");
-        ToolTipService.SetToolTip(shuffle, "Shuffle Up next");
-        shuffle.Click += (_, _) =>
+        C<Button>("QueueShuffle").IsEnabled = !closed && !accountChangePending && order?.CanShufflePending == true;
+        queueShuffleAction = () =>
         {
             if (closed || accountChangePending || !connectionGate.IsCurrent(owner) ||
                 !ReferenceEquals(capturedQueue, queue) || !ReferenceEquals(order, playbackOrder) ||
                 order is null || !order.ShufflePending()) return;
             SavePlayback(); ScheduleCache(allowCurrentHandoff: false); RenderQueue();
         };
-        Grid.SetColumn(shuffle, 1); heading.Children.Add(shuffle);
-        return heading;
-    }
-    private Expander CreatePlayedExpander()
-    {
-        var header = new Grid();
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.Children.Add(Text("Played", 14));
-        int count = playbackOrder?.Played.Count ?? 0;
-        var countLabel = Text($"{count} {(count == 1 ? "song" : "songs")}", 12, true);
-        countLabel.HorizontalAlignment = HorizontalAlignment.Right;
-        Grid.SetColumn(countLabel, 1); header.Children.Add(countLabel);
-        var expander = new Expander { Header = header, IsExpanded = playedExpanded,
-            Style = (Style)root.Resources["PlayedDisclosureStyle"],
-            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        AutomationProperties.SetName(expander, "Played songs");
-        expander.Expanding += (_, _) => playedExpanded = true;
-        expander.Collapsed += (_, _) => playedExpanded = false;
-        if (playbackOrder?.Played.Count > 0)
-        {
-            var playedList = new ListView { MaxHeight = 240, SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true,
-                ItemTemplate = (DataTemplate)root.Resources["DetailRowTemplate"] };
-            InitializeQueueList(playedList);
-            playedList.ItemsSource = playbackOrder.Played.Select(x => new QueueEntry(queue, x.Index, VisitId: x.Id)).ToArray();
-            AutomationProperties.SetName(playedList, "Played songs");
-            expander.Content = playedList;
-        }
-        else expander.Content = Text("No songs played yet.", 12, true);
-        return expander;
     }
     private void RenderQueue()
     {
-        var list = C<ListView>("QueueList");
         EnsurePlaybackOrder();
         UpdateRepeatControls();
         string state = $"{accountChangePending}:{queueIndex}:{playbackOrder?.Ended}:" +
             string.Join(',', playbackOrder?.Played.Select(x => x.Id) ?? []) + ":" + string.Join(',', playbackOrder?.RemainingOrder ?? []);
         if (ReferenceEquals(renderedQueue, queue) && renderedQueueCount == queue.Count && renderedQueueState == state) return;
-        var entries = new List<QueueEntry>();
-        if (queueIndex >= 0 && playbackOrder is not null)
-        {
-            entries.Add(new(queue, Heading: "Played"));
-            entries.Add(new(queue, Heading: playbackOrder.Ended ? "Playback finished" : "Now playing"));
-            if (!playbackOrder.Ended) entries.Add(new(queue, queueIndex, Current: true));
-            entries.Add(new(queue, Heading: "Up next"));
-            entries.AddRange(playbackOrder.RemainingOrder.Select((index, offset) => new QueueEntry(queue, index, PendingOffset: offset)));
-            entries.Add(new(queue, Heading: "End of queue"));
-        }
-        else entries.Add(new(queue, Heading: "Up next"));
-        repeatSongControl = null;
-        list.ItemsSource = entries;
+        if (!ReferenceEquals(renderedQueue, queue)) ResetQueueScroll();
+        var order = playbackOrder;
+        var history = order?.Played.Select(x => new QueueEntry(queue, x.Index, VisitId: x.Id)).ToArray() ?? [];
+        SetQueueEntries(playedBody.List, history.Length > 0 ? history : [new(queue, Message: "No songs played yet.")]);
+        var current = queueIndex >= 0 && order?.Ended != true;
+        if (SetQueueEntries(currentQueueBody.List, [current ? new(queue, queueIndex, Current: true)
+            : new(queue, Message: order?.Ended == true ? "Playback finished" : "Nothing playing")]))
+            currentQueueBody.List.SelectedIndex = current ? 0 : -1;
+        var upcoming = new List<QueueEntry>();
+        if (playbackOrder is not null)
+            upcoming.AddRange(playbackOrder.RemainingOrder.Select((index, offset) => new QueueEntry(queue, index, PendingOffset: offset)));
+        SetQueueEntries(upcomingBody.List, [.. upcoming, new(queue, Message: order is null ? "No songs queued." : "End of queue")]);
+        UpdateQueueCount("PlayedCount", "PlayedJump", history.Length);
+        UpdateQueueCount("UpNextCount", "UpNextJump", upcoming.Count);
         renderedQueue = queue; renderedQueueCount = queue.Count; renderedQueueState = state;
-        renderedSelection = entries.FindIndex(x => x.Current);
-        list.SelectedIndex = renderedSelection;
+        BindQueueShuffle();
+        MeasureQueueScroll();
+    }
+    private static bool SetQueueEntries(ListView list, QueueEntry[] entries)
+    {
+        if (list.ItemsSource is QueueEntry[] existing && existing.SequenceEqual(entries)) return false;
+        list.ItemsSource = entries;
+        return true;
+    }
+    private void UpdateQueueCount(string label, string header, int count)
+    {
+        string text = $"{count} {(count == 1 ? "song" : "songs")}";
+        C<TextBlock>(label).Text = text;
+        AutomationProperties.SetItemStatus(C<Button>(header), text);
     }
     private void UpdateTransport()
     {
@@ -1469,7 +1413,7 @@ public sealed partial class MainWindow : Window
     {
         playIntended = false; playbackInterrupted = false; interruptedPosition = 0;
         activeSongId = previousSongId = null;
-        playbackOrder = null; playedExpanded = false; repeatMode = RepeatMode.Off;
+        playbackOrder = null; ResetQueueScroll(); repeatMode = RepeatMode.Off;
         playbackVersion++;
         if (startedHandler is not null) { player.PlaybackSession.PlaybackStateChanged -= startedHandler; startedHandler = null; }
         if (openedHandler is not null) { player.MediaOpened -= openedHandler; openedHandler = null; }
