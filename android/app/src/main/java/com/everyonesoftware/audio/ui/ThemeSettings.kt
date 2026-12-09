@@ -48,10 +48,8 @@ internal fun ThemeSettings() {
             restoreFocus = false
         }
     }
-    Column(Modifier.fillMaxWidth().testTag("settings-theme"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Theme", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-        Text("Choose how Jam looks on this device.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
+    SettingsGroup {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)) {
             val stacked = maxWidth < 245.dp || LocalDensity.current.fontScale >= 1.6f
             val selectorWidth = if (stacked) maxWidth else (maxWidth * 0.59f).coerceAtMost(184.dp)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

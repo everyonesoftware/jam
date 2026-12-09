@@ -7,6 +7,9 @@ import androidx.compose.runtime.*
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -27,6 +30,20 @@ import net.everyonesoftware.android.updates.UpdatePanelState
 internal fun SettingsUpdates(state: AudioUiState, actions: AudioUiActions) {
     val update = state.updates
     val release = update.release
+    if (release == null && update.stage in listOf(UpdateStage.IDLE, UpdateStage.CHECKING)) {
+        val checking = update.stage == UpdateStage.CHECKING
+        SettingsGroup {
+            SettingsRow("Installed version", value = update.installedVersion)
+            SettingsDivider()
+            SettingsRow("Check for updates", Modifier.testTag("updates-check").semantics { liveRegion = LiveRegionMode.Polite },
+                summary = when {
+                    checking -> "Checking…"
+                    update.lastCheckedAt != null -> "Up to date"
+                    else -> null
+                }, enabled = !checking, trailingIcon = null, onClick = actions::checkForUpdates)
+        }
+        return
+    }
     // Progress recompositions must not rebuild lists of commit links.
     val panelOffer = remember(release, update.changelog, update.changelogStage) { update.toPanelOffer() }
     // A resumed player or changed release invalidates any previous install consent.

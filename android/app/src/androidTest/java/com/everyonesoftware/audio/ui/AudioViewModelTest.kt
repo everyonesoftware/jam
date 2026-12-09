@@ -556,9 +556,44 @@ class AudioViewModelTest {
             assertNull(model.state.value.error)
             assertEquals(setOf("1", "2"), model.state.value.selectedLibraries)
             assertEquals("vm-fixture-user", graph.credentials.value?.connection?.username)
-            onMain { model.setLibrary("2", false); model.saveLibraries() }
-            until { model.state.value.screen == Screen.READY || model.state.value.error != null }
+            until { !model.state.value.loading }
+            onMain {
+                model.setLibrary("2", false)
+                model.showScreen(Screen.SETTINGS)
+                model.showScreen(Screen.SETTINGS_UPDATES)
+                model.showScreen(model.state.value.backDestination)
+                model.showScreen(model.state.value.backDestination)
+                assertEquals(Screen.LIBRARIES, model.state.value.screen)
+                assertFalse("Returning from Settings must not reload the onboarding draft", model.state.value.loading)
+                assertEquals(setOf("1"), model.state.value.selectedLibraries)
+                model.showScreen(Screen.SETTINGS)
+                model.showScreen(Screen.SETTINGS_SERVERS)
+                model.showScreen(Screen.LIBRARIES)
+                assertFalse("Browse libraries must rejoin the parked onboarding picker", model.state.value.loading)
+                assertEquals(Screen.PLAYLISTS, model.state.value.backDestination)
+                assertEquals(setOf("1"), model.state.value.selectedLibraries)
+                model.saveLibraries()
+            }
+            until { !model.state.value.loading && (model.state.value.screen == Screen.READY || model.state.value.error != null) }
+            assertEquals(Screen.READY, model.state.value.screen)
             runBlocking { assertEquals(setOf("1"), graph.store.selectedLibraries(graph.credentials.value!!.connection.id)) }
+            val libraries = ",\"musicFolders\":{\"musicFolder\":[{\"id\":\"1\",\"name\":\"Music\"},{\"id\":\"2\",\"name\":\"Archive\"}]}"
+            onMain { model.showScreen(Screen.SETTINGS); model.showScreen(Screen.SETTINGS_SERVERS) }
+            server.enqueue(ok(libraries))
+            onMain { model.showScreen(Screen.LIBRARIES) }
+            until { !model.state.value.loading }
+            assertNull(model.state.value.error)
+            onMain { model.setLibrary("2", true); model.showScreen(model.state.value.backDestination) }
+            assertEquals(Screen.SETTINGS_SERVERS, model.state.value.screen)
+            assertEquals(setOf("1"), model.state.value.selectedLibraries)
+            server.enqueue(ok(libraries))
+            onMain { model.showScreen(Screen.LIBRARIES) }
+            until { !model.state.value.loading }
+            onMain { model.setLibrary("2", true); model.saveLibraries() }
+            until { !model.state.value.loading }
+            assertEquals(Screen.SETTINGS_SERVERS, model.state.value.screen)
+            assertEquals(setOf("1", "2"), model.state.value.selectedLibraries)
+            runBlocking { assertEquals(setOf("1", "2"), graph.store.selectedLibraries(graph.credentials.value!!.connection.id)) }
         } finally {
             onMain { owner.clear() }
             runBlocking { graph.store.connections().filter { it.username == "vm-fixture-user" }.forEach { graph.store.removeConnection(it.id) } }

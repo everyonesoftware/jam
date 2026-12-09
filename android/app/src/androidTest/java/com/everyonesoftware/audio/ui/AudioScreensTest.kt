@@ -535,13 +535,15 @@ class AudioScreensTest {
             AudioTheme { AudioApp(state.value, actions, artworkUrl = { null }) }
         }
         for ((screen, origin) in listOf(Screen.ALL_ALBUMS to Screen.PLAYLISTS, Screen.ALL_PLAYLISTS to Screen.PLAYLISTS,
-            Screen.ALBUM to Screen.ALL_ALBUMS, Screen.PLAYLIST to Screen.ALL_PLAYLISTS, Screen.SETTINGS to Screen.ALL_ALBUMS)) {
+            Screen.ALBUM to Screen.ALL_ALBUMS, Screen.PLAYLIST to Screen.ALL_PLAYLISTS, Screen.SETTINGS to Screen.ALL_ALBUMS,
+            Screen.SETTINGS_STORAGE to Screen.SETTINGS, Screen.SETTINGS_UPDATES to Screen.SETTINGS)) {
             compose.runOnIdle { state.value = state.value.copy(screen = screen, albumReturnScreen = Screen.ALL_ALBUMS,
                 playlistReturnScreen = Screen.ALL_PLAYLISTS, settingsReturnScreen = Screen.ALL_ALBUMS) }
             compose.onNodeWithContentDescription("Back").performClick()
             compose.runOnIdle { backDispatcher.onBackPressed(); assertEquals(listOf(origin, origin), actions.screens.takeLast(2)) }
             compose.onNodeWithTag("mini-player").assertIsDisplayed()
-            compose.onNodeWithTag("settings-gear").assertIsDisplayed()
+            if (screen.isSettingsPage) compose.onNodeWithTag("settings-gear").assertDoesNotExist()
+            else compose.onNodeWithTag("settings-gear").assertIsDisplayed()
         }
         compose.runOnIdle { assertEquals(0, actions.playToggles) }
     }
@@ -743,16 +745,16 @@ class AudioScreensTest {
         compose.setContent { AudioTheme { AudioApp(state.value, actions, artworkUrl = { null }) } }
         for (screen in Screen.entries) {
             compose.runOnIdle { state.value = state.value.copy(screen = screen) }
-            if (screen == Screen.SETTINGS) {
+            if (screen.isSettingsPage) {
                 compose.onNodeWithTag("settings-gear").assertDoesNotExist()
-                compose.onNodeWithTag("updates-check").assertIsDisplayed()
+                if (screen == Screen.SETTINGS) compose.onNodeWithTag("settings-updates").assertIsDisplayed()
             } else {
                 compose.onNodeWithTag("settings-gear").assertIsDisplayed().performClick()
             }
             compose.onNodeWithTag("bottom-navigation").assertDoesNotExist()
             compose.onNodeWithTag("settings-update-dot", useUnmergedTree = true).assertDoesNotExist()
         }
-        compose.runOnIdle { assertEquals(List(Screen.entries.size - 1) { Screen.SETTINGS }, actions.screens) }
+        compose.runOnIdle { assertEquals(Screen.entries.filterNot { it.isSettingsPage }.map { Screen.SETTINGS }, actions.screens) }
     }
 
     @Test fun savedMusicSettingsIsVisibleInItsTopRowWithoutScrolling() {

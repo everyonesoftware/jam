@@ -10,12 +10,11 @@ test('Jam consumes the shared updates panel from a pinned Maven artifact', () =>
     const screen = read('../app/src/main/java/com/everyonesoftware/audio/ui/UpdateScreens.kt');
     assert.match(screen, /import net\.everyonesoftware\.android\.updates\.UpdatePanelContent\b/);
     assert.match(screen, /\bUpdatePanelContent\(/);
-    assert.doesNotMatch(screen, /"updates-check"|"updates-changelog"|"updates-progress"/);
+    assert.doesNotMatch(screen, /"updates-changelog"|"updates-progress"/);
 });
 
-test('Android renders the shared update controls inline on the main Settings page', () => {
-    const screens = read('../app/src/main/java/com/everyonesoftware/audio/ui/AudioScreens.kt');
-    const settings = screens.split('private fun Settings(')[1].split('private fun Queue(')[0];
-    assert.match(settings, /verticalScroll\([\s\S]*?SettingsUpdates\(state, actions\)[\s\S]*?ThemeSettings\(\)/);
-    assert.doesNotMatch(screens, /Screen\.UPDATES\b/);
+test('Android renders update controls only on the App updates page', () => {
+    const settings = read('../app/src/main/java/com/everyonesoftware/audio/ui/SettingsScreens.kt');
+    assert.match(settings, /Screen\.SETTINGS_UPDATES -> SettingsUpdates\(state, actions\)/);
+    assert.equal([...settings.matchAll(/SettingsUpdates\(state, actions\)/g)].length, 1);
 });

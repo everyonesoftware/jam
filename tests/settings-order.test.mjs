@@ -9,14 +9,13 @@ test('Windows Settings puts Theme between Updates and connection sections', () =
   assert.deepEqual(headings, ['Updates', 'Theme', 'Connection', 'Connection info']);
 });
 
-test('Android Settings puts Theme between Updates and connection and storage controls', () => {
-  const source = readFileSync(new URL('../android/app/src/main/java/com/everyonesoftware/audio/ui/AudioScreens.kt', import.meta.url), 'utf8');
-  const settings = source.split('private fun Settings(')[1].split('private fun Queue(')[0];
-  const updates = settings.indexOf('SettingsUpdates(state, actions)');
-  assert.ok(updates >= 0);
-  assert.equal(settings.match(/SettingsUpdates\(state, actions\)/g).length, 1);
-  const theme = settings.indexOf('ThemeSettings(');
-  assert.ok(updates < theme);
-  assert.ok(theme < settings.indexOf('Hint("Connections on this device.'));
-  assert.ok(theme < settings.indexOf('StorageSettings(state, actions)'));
+test('Android Settings gives music categories priority and puts app updates last', () => {
+  const ui = '../android/app/src/main/java/com/everyonesoftware/audio/ui/';
+  const app = readFileSync(new URL(`${ui}AudioScreens.kt`, import.meta.url), 'utf8');
+  assert.ok(/Screen\.SETTINGS_UPDATES\s*->\s*SettingsScreen\(state, actions\)/.test(app),
+    'the app should route the settings hierarchy through its own screen');
+  const source = readFileSync(new URL(`${ui}SettingsScreens.kt`, import.meta.url), 'utf8');
+  const overview = source.split('private fun SettingsOverview(')[1].split('\n@Composable')[0];
+  const destinations = [...overview.matchAll(/category\(Screen\.(SETTINGS_\w+)/g)].map(match => match[1]);
+  assert.deepEqual(destinations, ['SETTINGS_SERVERS', 'SETTINGS_STORAGE', 'SETTINGS_THEME', 'SETTINGS_UPDATES']);
 });

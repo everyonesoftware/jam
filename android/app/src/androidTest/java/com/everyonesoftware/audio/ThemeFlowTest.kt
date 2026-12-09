@@ -162,7 +162,7 @@ class ThemeFlowTest {
         return pixels.toList()
     }
 
-    @Test fun changesApplyImmediatelyToSettingsWithInlineUpdatesAndWelcome() {
+    @Test fun changesApplyImmediatelyAcrossThemeUpdatesAndWelcome() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val preferences = instrumentation.targetContext.getSharedPreferences("jam_theme", 0)
         val arguments = InstrumentationRegistry.getArguments()
@@ -189,10 +189,15 @@ class ThemeFlowTest {
             assertBackground(Color(0xFFEAF0FF))
             assertSystemBars(activity, light = true)
 
+            compose.onNodeWithContentDescription("Back").performClick()
+            compose.onNodeWithTag("settings-updates").performClick()
             compose.onNodeWithTag("updates-check").performScrollTo().assertIsDisplayed()
             assertBackground(Color(0xFFEAF0FF))
+            compose.onNodeWithContentDescription("Back").performClick()
+            compose.onNodeWithTag("settings-theme").performClick()
             assertFlavor("Blueberry")
             choice("Light").assertIsSelected()
+            compose.onNodeWithContentDescription("Back").performClick()
             compose.onNodeWithContentDescription("Back").performClick()
             compose.onNodeWithTag("welcome-logo").assertIsDisplayed()
             assertBackground(Color(0xFFEAF0FF))
@@ -218,6 +223,7 @@ class ThemeFlowTest {
     private fun openSettings() {
         compose.waitUntil(20_000) { compose.onAllNodesWithTag("welcome-logo").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("settings-gear").performClick()
+        compose.onNodeWithTag("settings-theme").performClick()
     }
 
     private fun choice(label: String) = compose.onNodeWithText(label)

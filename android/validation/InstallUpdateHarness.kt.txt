@@ -69,8 +69,8 @@ class Graph(initial: ListeningSession) {
     val updates = UpdateManager()
 /* PROGRESS_METHOD */
 }
-enum class Screen { SETTINGS, PLAYER }
-data class State(val screen: Screen = Screen.SETTINGS, val playing: Boolean = false)
+enum class Screen { SETTINGS, SETTINGS_UPDATES, PLAYER }
+data class State(val screen: Screen = Screen.SETTINGS_UPDATES, val playing: Boolean = false)
 class Model(val graph: Graph, val viewModelScope: CoroutineScope, var player: Controller) {
     val current = MutableStateFlow(State())
     private val controllerFuture get() = CompletableFuture.completedFuture(player).takeIf { graph.session.value != null }
@@ -187,8 +187,9 @@ fun main(args: Array<String>) = runTest {
             runCurrent()
             check(graph.updates.preparing.isCompleted)
             if (selector == "panel-return") {
-                model.changeScreen(Screen.PLAYER)
                 model.changeScreen(Screen.SETTINGS)
+                model.installUpdate(permissionOnly)
+                model.changeScreen(Screen.SETTINGS_UPDATES)
             } else {
                 model.onInstallerPause()
                 model.onInstallerResume { model.installRequests += it }

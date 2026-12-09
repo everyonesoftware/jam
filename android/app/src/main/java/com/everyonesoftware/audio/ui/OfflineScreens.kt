@@ -3,12 +3,19 @@ package com.everyonesoftware.audio.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
 
@@ -58,54 +65,88 @@ private fun OfflineCollectionDetails(state: AudioUiState, actions: AudioUiAction
 internal fun StorageSettings(state: AudioUiState, actions: AudioUiActions) {
     val storage = state.storage
     val settings = storage.settings
-    var custom by rememberSaveable { mutableStateOf("") }
-    var confirmClear by rememberSaveable { mutableStateOf(false) }
-    Text("Storage & offline", style = MaterialTheme.typography.titleLarge)
-    Text("Cached: ${storage.cacheBytes / 1_000_000} MB · ${storage.cachedSongs.size} complete songs")
-    Text("Saved: ${storage.downloadBytes / 1_000_000} MB · ${storage.downloadedSongs.size} complete songs")
-    StorageToggle("Cache played songs", settings.autoSave, "storage-auto-save") { actions.setOfflineSettings(settings.copy(autoSave = it)) }
-    Text("Automatic cache limit (${settings.limitBytes / 1_000_000} MB)")
-    val limits = listOf(500L, 1000L, 2000L, 5000L)
-    Column {
-        limits.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { mb -> FilterChip(settings.limitBytes == mb * 1_000_000,
-                    { actions.setOfflineSettings(settings.copy(limitBytes = mb * 1_000_000)) },
-                    { Text(if (mb < 1000) "$mb MB" else "${mb / 1000} GB") }) }
-            }
+    val limit = settings.limitBytes / 1_000_000
+    var dialog by rememberSaveable { mutableStateOf<StorageDialog?>(null) }
+    val dismiss = { dialog = null }
+    val saveLimit: (Long) -> Unit = { mb -> actions.setOfflineSettings(settings.copy(limitBytes = mb * 1_000_000)); dismiss() }
+
+    SettingsGroup("On this device") {
+        SettingsSwitch("Offline mode", settings.offline, Modifier.testTag("storage-offline"),
+            "Play saved and cached music without contacting the music server.") { actions.setOfflineSettings(settings.copy(offline = it)) }
+        SettingsDivider()
+        SettingsRow("Saved music", Modifier.testTag("storage-songs"),
+            summary = "${storage.downloadBytes / 1_000_000} MB · ${completeSongs(storage.downloadedSongs.size)}") {
+            actions.showScreen(Screen.OFFLINE)
         }
     }
-    OutlinedTextField(custom, { value -> custom = value.filter(Char::isDigit).take(8) },
-        label = { Text("Custom limit (MB)") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("storage-custom"))
-    val customMb = custom.toLongOrNull()
-    TextButton({ customMb?.let { actions.setOfflineSettings(settings.copy(limitBytes = it * 1_000_000)) } }, enabled = customMb != null && customMb >= 1) { Text("Apply custom limit") }
-    Text("Prefetch upcoming songs (${if (settings.prefetch == 0) "off" else settings.prefetch})")
-    listOf(0, 1, 3, 5, 10).chunked(3).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { count -> FilterChip(settings.prefetch == count,
-                { actions.setOfflineSettings(settings.copy(prefetch = count)) }, { Text(if (count == 0) "Off" else "$count songs") }) }
+    SettingsGroup("Automatic cache") {
+        SettingsSwitch("Cache played songs", settings.autoSave, Modifier.testTag("storage-auto-save")) {
+            actions.setOfflineSettings(settings.copy(autoSave = it))
+        }
+        SettingsDivider()
+        SettingsRow("Cache limit", Modifier.testTag("storage-limit"),
+            summary = "${storage.cacheBytes / 1_000_000} MB used · ${completeSongs(storage.cachedSongs.size)}",
+            value = cacheLimitLabel(limit)) { dialog = StorageDialog.LIMIT }
+        SettingsDivider()
+        SettingsRow("Clear automatic cache", Modifier.testTag("storage-clear"), trailingIcon = null) { dialog = StorageDialog.CLEAR }
+    }
+    SettingsGroup("Prefetch") {
+        SettingsRow("Upcoming songs", Modifier.testTag("storage-prefetch"), value = prefetchLabel(settings.prefetch)) {
+            dialog = StorageDialog.PREFETCH
+        }
+        SettingsDivider()
+        SettingsSwitch("Prefetch on mobile data", settings.mobilePrefetch, Modifier.testTag("storage-mobile")) {
+            actions.setOfflineSettings(settings.copy(mobilePrefetch = it))
         }
     }
-    Text("Upcoming songs and interrupted saves use Wi-Fi or an unmetered connection by default. The current song is saved on the connection used for playback.", style = MaterialTheme.typography.bodySmall)
-    StorageToggle("Prefetch on mobile data", settings.mobilePrefetch, "storage-mobile") { actions.setOfflineSettings(settings.copy(mobilePrefetch = it)) }
-    StorageToggle("Offline mode", settings.offline, "storage-offline") { actions.setOfflineSettings(settings.copy(offline = it)) }
-    Text("Offline mode blocks music-server requests. Cached and Saved songs can play offline. Cached copies can be cleared automatically; Saved copies are kept.", style = MaterialTheme.typography.bodySmall)
-    OutlinedButton({ actions.showScreen(Screen.OFFLINE) }, Modifier.fillMaxWidth().testTag("storage-songs")) { Text("Saved music · songs, albums & playlists") }
-    OutlinedButton({ confirmClear = true }, Modifier.fillMaxWidth().testTag("storage-clear")) { Text("Clear automatic cache") }
-    storage.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
-        title = { Text("Clear cached songs?") },
-        text = { Text("Saved songs and the currently playing song are kept. Other songs will need a connection to play again.") },
-        confirmButton = { TextButton({ confirmClear = false; actions.clearSongCache() }) { Text("Clear cache") } },
-        dismissButton = { TextButton({ confirmClear = false }) { Text("Cancel") } })
+    SettingsHint("By default, prefetch and interrupted saves use Wi-Fi or another unmetered connection. The current song is saved on its playback connection.")
+    ErrorMessage(storage.error)
+
+    when (dialog) {
+        StorageDialog.LIMIT -> {
+            val limits = listOf(500L, 1000L, 2000L, 5000L)
+            SettingsOptions("Cache limit", limits.map { it to cacheLimitLabel(it) } + (null to "Custom…"),
+                limit.takeIf { it in limits }, dismiss) { if (it == null) dialog = StorageDialog.CUSTOM else saveLimit(it) }
+        }
+        StorageDialog.CUSTOM -> {
+            var custom by rememberSaveable { mutableStateOf(limit.toString()) }
+            val mb = custom.toLongOrNull()?.takeIf { it >= 1 }
+            AlertDialog(onDismissRequest = dismiss, title = { Text("Custom cache limit") },
+                text = { OutlinedTextField(custom, { input -> custom = input.filter { it in '0'..'9' }.take(8) },
+                    Modifier.fillMaxWidth().testTag("storage-custom"), label = { Text("Limit (MB)") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)) },
+                confirmButton = { TextButton({ mb?.let(saveLimit) }, enabled = mb != null) { Text("Apply") } },
+                dismissButton = { TextButton(dismiss) { Text("Cancel") } })
+        }
+        StorageDialog.PREFETCH -> SettingsOptions("Upcoming songs", listOf(0, 1, 3, 5, 10).map { it to prefetchLabel(it) },
+            settings.prefetch, dismiss) { actions.setOfflineSettings(settings.copy(prefetch = it)); dismiss() }
+        StorageDialog.CLEAR -> AlertDialog(onDismissRequest = dismiss, title = { Text("Clear cached songs?") },
+            text = { Text("Saved songs and the currently playing song are kept. Other cached songs will need a connection to play again.") },
+            confirmButton = { TextButton({ dismiss(); actions.clearSongCache() }) { Text("Clear cache") } },
+            dismissButton = { TextButton(dismiss) { Text("Cancel") } })
+        null -> Unit
+    }
 }
 
+private enum class StorageDialog { LIMIT, CUSTOM, PREFETCH, CLEAR }
+private fun cacheLimitLabel(mb: Long) = if (mb >= 1000 && mb % 1000 == 0L) "${mb / 1000} GB" else "$mb MB"
+private fun prefetchLabel(count: Int) = when (count) { 0 -> "Off"; 1 -> "1 song"; else -> "$count songs" }
+private fun completeSongs(count: Int) = if (count == 1) "1 complete song" else "$count complete songs"
+
 @Composable
-private fun StorageToggle(label: String, checked: Boolean, tag: String, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
-        Switch(checked, change, Modifier.testTag(tag))
-    }
+private fun <T> SettingsOptions(title: String, entries: List<Pair<T, String>>, selected: T,
+    dismiss: () -> Unit, select: (T) -> Unit) {
+    AlertDialog(onDismissRequest = dismiss, title = { Text(title) }, text = {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).selectableGroup()) {
+            entries.forEach { (value, label) ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(value == selected, role = Role.RadioButton) { select(value) }
+                    .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RadioButton(value == selected, onClick = null)
+                    Text(label, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }, confirmButton = { TextButton(dismiss) { Text("Cancel") } })
 }
 
 @Composable
@@ -121,7 +162,7 @@ internal fun OfflineSongs(state: AudioUiState, actions: AudioUiActions, artworkU
     val songs = if (recent) state.storage.recentSongs.filter { !offlineOnly || it.id in complete } else state.storage.songs
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ actions.showScreen(Screen.SETTINGS) }) { Text("Back") }
+            TextButton({ actions.showScreen(state.backDestination) }) { Text("Back") }
             Text("Saved music", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
             SettingsGear()
         }

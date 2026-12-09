@@ -173,7 +173,7 @@ class UpdateFlowTest {
 
     @Test fun currentStableReleaseIsNotAnUpgradeAndManualCheckPreservesListeningState() = runBlocking {
         configure(BuildConfig.VERSION_CODE, bytes)
-        onMain { model.showScreen(Screen.SETTINGS); model.checkForUpdates() }
+        onMain { model.showScreen(Screen.SETTINGS_UPDATES); model.checkForUpdates() }
         until { model.state.value.updates.lastCheckedAt != null }
         assertEquals(UpdateStage.IDLE, model.state.value.updates.stage)
         assertNull(model.state.value.updates.release)
@@ -424,7 +424,7 @@ class UpdateFlowTest {
     }
 
     private suspend fun checkViaModel() {
-        onMain { model.showScreen(Screen.SETTINGS); model.checkForUpdates() }
+        onMain { model.showScreen(Screen.SETTINGS_UPDATES); model.checkForUpdates() }
         until { model.state.value.updates.stage in setOf(UpdateStage.AVAILABLE, UpdateStage.ERROR) }
         assertEquals(model.state.value.updates.error, UpdateStage.AVAILABLE, model.state.value.updates.stage)
     }

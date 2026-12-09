@@ -184,19 +184,21 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
             playlistCollectionQuery = "", albumCollectionQuery = "",
             settingsReturnScreen = null, playlistReturnScreen = Screen.PLAYLISTS, albumReturnScreen = Screen.PLAYLISTS,
             albumLoading = false, albumsRefreshing = false,
-            libraries = emptyList(), selectedLibraries = selected,
+            libraries = emptyList(), selectedLibraries = selected, librarySelectionBeforeEdit = null, librariesReturnScreen = null,
             playlistsRefreshing = graph.playlists.state.value.refreshing,
             stalePlaylistIds = graph.playlists.state.value.staleIds, playlistError = graph.playlists.state.value.error) }
     }
 
-    private fun work(block: suspend () -> Unit) {
+    private fun work(publishError: (AudioUiState) -> Boolean = { true }, block: suspend () -> Unit) {
         val ticket = ++generation
         operation?.cancel()
         current.update { it.copy(loading = true, error = null) }
         operation = viewModelScope.launch {
             try { block() }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) { if (ticket == generation) current.update { it.copy(error = safeMessage(error)) } }
+            catch (error: Exception) {
+                if (ticket == generation) current.update { if (publishError(it)) it.copy(error = safeMessage(error)) else it }
+            }
             finally { if (ticket == generation) current.update { it.copy(loading = false) } }
         }
     }
@@ -205,6 +207,9 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
         is NavidromeException, is IllegalArgumentException -> error.message ?: "Check your music server and retry."
         else -> "Unable to complete that action. Check your connection and retry."
     }
+
+    private fun workForLibraryPicker(connection: Connection?, block: suspend () -> Unit) =
+        work(publishError = { it.screen == Screen.LIBRARIES && it.connection == connection }, block = block)
 
     override fun connect(name: String, url: String, username: String, password: String) {
         if (current.value.loading) return
@@ -222,13 +227,14 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
             graph.activate(connection.id)
             restoreConnection()
             firstLibrarySetup = true
-            current.update { it.copy(screen = Screen.LIBRARIES, libraries = libraries, selectedLibraries = libraries.map { library -> library.id }.toSet()) }
+            current.update { it.navigateTo(Screen.LIBRARIES).copy(libraries = libraries, selectedLibraries = libraries.map { library -> library.id }.toSet()) }
         }
     }
 
     override fun showScreen(screen: Screen) {
-        val previous = current.value.screen
-        if (previous != screen && (previous == Screen.SETTINGS || screen == Screen.SETTINGS)) invalidateInstallTap()
+        val previousPage = current.value
+        val previous = previousPage.screen
+        if (previous != screen && (previous == Screen.SETTINGS_UPDATES || screen == Screen.SETTINGS_UPDATES)) invalidateInstallTap()
         if (screen == Screen.OFFLINE) current.update { it.copy(selectedOfflineCollection = null) }
         if (current.value.screen == Screen.CONNECT && screen != Screen.CONNECT) {
             ++generation; operation?.cancel()
@@ -246,13 +252,17 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
             }
             Screen.ALBUM -> current.update { it.copy(screen = screen, error = null) }
             Screen.LIBRARIES -> {
-                firstLibrarySetup = false
+                if (previousPage.hasParkedLibraryPicker) return
+                firstLibrarySetup = previous == Screen.READY
                 current.update { it.copy(screen = screen, error = null) }
-                work {
+                workForLibraryPicker(previousPage.connection) {
                     val id = graph.credentials.value?.connection?.id ?: error("Connect first.")
                     val libraries = graph.client().libraries()
                     val selected = graph.store.selectedLibraries(id).intersect(libraries.map { it.id }.toSet())
-                    current.update { it.copy(libraries = libraries, selectedLibraries = selected) }
+                    current.update {
+                        if (it.screen != Screen.LIBRARIES || it.connection?.id != id) it else it.copy(libraries = libraries,
+                            selectedLibraries = selected, librarySelectionBeforeEdit = it.librarySelectionBeforeEdit?.let { selected })
+                    }
                 }
             }
             Screen.PLAYER, Screen.QUEUE -> {
@@ -269,10 +279,17 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
 
     override fun saveLibraries() {
         val id = graph.credentials.value?.connection?.id ?: return
-        val selected = current.value.selectedLibraries.toSet()
-        work {
+        val page = current.value
+        if (page.screen != Screen.LIBRARIES || page.loading || page.connection?.id != id) return
+        val selected = page.selectedLibraries.toSet()
+        val destination = if (firstLibrarySetup) Screen.READY else page.librariesReturnScreen ?: Screen.SETTINGS_SERVERS
+        workForLibraryPicker(page.connection) {
             graph.store.setSelectedLibraries(id, selected)
-            current.update { it.copy(screen = if (firstLibrarySetup) Screen.READY else Screen.SETTINGS) }
+            current.update {
+                if (it.connection?.id != id) it
+                else if (it.screen != Screen.LIBRARIES) it.copy(selectedLibraries = selected)
+                else it.copy(librarySelectionBeforeEdit = null).navigateTo(destination)
+            }
         }
     }
 
@@ -648,10 +665,10 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
     /** A separate, freshly confirmed action; no check or download ever sends a player command. */
     override fun installUpdate(permissionOnly: Boolean) {
         val launch = launchInstaller ?: return
-        if (current.value.screen != Screen.SETTINGS || installOperation?.isCompleted == false) return
+        if (current.value.screen != Screen.SETTINGS_UPDATES || installOperation?.isCompleted == false) return
 
         val ticket = ++installGeneration
-        fun stillOnSettings() = ticket == installGeneration && launchInstaller === launch && current.value.screen == Screen.SETTINGS
+        fun stillOnUpdates() = ticket == installGeneration && launchInstaller === launch && current.value.screen == Screen.SETTINGS_UPDATES
         installOperation = viewModelScope.launch {
             val updater = graph.updates.coordinator
             var prepared: UpdateManager.PreparedInstall? = null
@@ -662,11 +679,11 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
                     val player = controller()
                     if (player.playWhenReady || player.isPlaying) return@launch
                 }
-                if (!stillOnSettings()) return@launch
+                if (!stillOnUpdates()) return@launch
                 val (file, release) = updater.beginInstall() ?: return@launch
                 reserved = true
                 prepared = graph.updates.prepareInstall(file, release)
-                if (!stillOnSettings()) return@launch
+                if (!stillOnUpdates()) return@launch
                 val handoff = prepared.handoff
                 val needsPermission = handoff is UpdateApkHandoff.NeedsPermission
                 // Permission can change during preparation; consent is destination-specific.
@@ -702,13 +719,13 @@ class AudioViewModel @JvmOverloads constructor(application: Application, private
                         latest.queue.map { it.id } == session.queue.map { it.id } && latest.occurrences == session.occurrences)
                 }
                 // No suspension or queued event between the final checks and the Activity launch.
-                if (!stillOnSettings() || !allowInstallerLaunch()) return@launch
+                if (!stillOnUpdates() || !allowInstallerLaunch()) return@launch
                 launch(intent)
                 handedOff = true
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                if (stillOnSettings()) updater.installFailed()
+                if (stillOnUpdates()) updater.installFailed()
             } finally {
                 if (!handedOff) {
                     prepared?.discard()

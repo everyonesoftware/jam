@@ -18,9 +18,9 @@ test('Android Auto browser root is Jam', () => {
   assert.ok(read(appSource, 'playback/CarLibrary.kt').includes('folder(CarMediaIds.ROOT, "Jam")'));
 });
 
-test('Android welcome and inline update offer use Jam branding', () => {
+test('Android welcome and update offer use Jam branding', () => {
   const screens = read(appSource, 'ui/AudioScreens.kt');
-  for (const text of ['"WELCOME TO JAM"', 'painterResource(R.drawable.ic_audio)', 'create a Jam account.', 'SettingsUpdates(state, actions)']) {
+  for (const text of ['"WELCOME TO JAM"', 'painterResource(R.drawable.ic_audio)', 'create a Jam account.']) {
     assert.ok(screens.includes(text), `Expected ${text} in AudioScreens.kt`);
   }
   const updates = read(appSource, 'ui/UpdateScreens.kt');

@@ -1,14 +1,13 @@
 package com.everyonesoftware.audio.ui
 
-import android.content.Intent
-import android.net.Uri
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -57,7 +56,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
+
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -82,7 +81,7 @@ import kotlin.math.sin
 /** This is the single owner of system/cutout and keyboard insets. */
 @Composable
 fun AudioApp(state: AudioUiState, actions: AudioUiActions, artworkUrl: (String?) -> String?) {
-    val home = if (state.connection != null) Screen.PLAYLISTS else Screen.WELCOME
+
     val session = state.session
     var ratingOpen by remember(state.screen, session?.connectionId, session?.queueId, session?.index,
         session?.queue?.getOrNull(session.index)?.id) { mutableStateOf(false) }
@@ -109,7 +108,7 @@ fun AudioApp(state: AudioUiState, actions: AudioUiActions, artworkUrl: (String?)
                     .padding(horizontal = if (state.screen == Screen.PLAYER) 0.dp else 18.dp)) {
                     when (state.screen) {
                         Screen.WELCOME -> Welcome(actions)
-                        Screen.CONNECT -> Connect(state, actions, home)
+                        Screen.CONNECT -> Connect(state, actions)
                         Screen.LIBRARIES -> Libraries(state, actions)
                         Screen.READY -> Ready(state, actions)
                         Screen.PLAYLISTS -> Playlists(state, actions, artworkUrl)
@@ -121,12 +120,14 @@ fun AudioApp(state: AudioUiState, actions: AudioUiActions, artworkUrl: (String?)
                         Screen.SEARCH -> Search(state, actions, artworkUrl)
                         Screen.ALBUM -> AlbumDetails(state, actions, artworkUrl)
                         Screen.PLAYER -> Player(state, actions, artworkUrl, ratingOpen) { ratingOpen = it }
-                        Screen.SETTINGS -> Settings(state, actions)
+                        Screen.SETTINGS, Screen.SETTINGS_SERVERS, Screen.SETTINGS_ACCOUNTS, Screen.SETTINGS_STORAGE,
+                        Screen.SETTINGS_THEME, Screen.SETTINGS_UPDATES -> SettingsScreen(state, actions)
                         Screen.QUEUE -> Queue(state, actions, artworkUrl)
                         Screen.OFFLINE -> OfflineSongs(state, actions, artworkUrl)
                     }
                 }
-                if (state.session?.queue?.getOrNull(state.session.index) != null && state.screen in listOf(Screen.SETTINGS, Screen.PLAYLISTS, Screen.ALL_PLAYLISTS, Screen.ALL_ALBUMS, Screen.ALL_ARTISTS, Screen.ARTIST, Screen.PLAYLIST, Screen.SEARCH, Screen.ALBUM, Screen.QUEUE, Screen.OFFLINE)) {
+                if (state.session?.queue?.getOrNull(state.session.index) != null && (state.screen.isSettingsPage || state.screen in
+                        listOf(Screen.PLAYLISTS, Screen.ALL_PLAYLISTS, Screen.ALL_ALBUMS, Screen.ALL_ARTISTS, Screen.ARTIST, Screen.PLAYLIST, Screen.SEARCH, Screen.ALBUM, Screen.QUEUE, Screen.OFFLINE))) {
                     MiniPlayer(state, actions, artworkUrl)
                 }
                 if (state.playlistNotice != null) SnackbarHost(playlistSnackbar, Modifier.fillMaxWidth())
@@ -183,7 +184,7 @@ internal fun SettingsGear() {
 }
 
 @Composable
-private fun Header(
+internal fun Header(
     title: String,
     eyebrow: String = "",
     headingFocus: Long? = null,
@@ -234,7 +235,7 @@ private fun Hint(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ErrorMessage(error: String?) {
+internal fun ErrorMessage(error: String?) {
     if (error != null) Text(error, Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
 }
 
@@ -259,14 +260,14 @@ private fun Welcome(actions: AudioUiActions) {
 }
 
 @Composable
-private fun Connect(state: AudioUiState, actions: AudioUiActions, home: Screen) {
+private fun Connect(state: AudioUiState, actions: AudioUiActions) {
     // Password intentionally never goes into saveable state or mockup-prefilled values.
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
-        Header("Connect your server", "Navidrome account", back = { actions.showScreen(home) })
+        Header("Connect your server", "Navidrome account", back = { actions.showScreen(state.backDestination) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Hint("Use your Navidrome account. You don’t need to create a Jam account.")
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("connect-name"), enabled = !state.loading, label = { Text("Connection name (optional)") }, singleLine = true)
@@ -286,7 +287,7 @@ private fun Connect(state: AudioUiState, actions: AudioUiActions, home: Screen) 
 @Composable
 private fun Libraries(state: AudioUiState, actions: AudioUiActions) {
     Column(Modifier.fillMaxSize()) {
-        Header("Choose libraries", "Browsing preferences", back = { actions.showScreen(Screen.SETTINGS) })
+        Header("Choose libraries", "Browsing preferences", back = { actions.showScreen(state.backDestination) })
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
             item {
                 state.connection?.let { Text(it.name, style = MaterialTheme.typography.titleMedium); Hint(it.username) }
@@ -925,56 +926,6 @@ internal fun outputDeviceIcon(kind: OutputDeviceKind?): ImageVector = when (kind
 private fun timeLabel(milliseconds: Long): String {
     val seconds = milliseconds / 1000
     return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
-}
-
-@Composable
-private fun Settings(state: AudioUiState, actions: AudioUiActions) {
-    val context = LocalContext.current
-    var browserError by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize()) {
-        Header("Settings", showSettings = false, back = { actions.showScreen(state.backDestination) })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            SettingsUpdates(state, actions)
-            HorizontalDivider()
-            ThemeSettings()
-            HorizontalDivider()
-            Text("Connection", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            Hint("Connections on this device. Listening sessions stay separate for each server.")
-            state.connections.forEach { connection ->
-                Surface(shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, if (connection.id == state.connection?.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text(connection.name, style = MaterialTheme.typography.titleMedium); Hint(connection.username); Hint(connection.baseUrl) }
-                        if (connection.id == state.connection?.id) Text("Active", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        else TextButton({ actions.switchConnection(connection.id) }, enabled = !state.loading) { Text("Switch", style = MaterialTheme.typography.bodyMedium) }
-                    }
-                }
-            }
-            TextButton({ actions.showScreen(Screen.CONNECT) }, enabled = !state.loading) { Text("Add another server") }
-            if (state.connection != null) {
-                HorizontalDivider()
-                Text("Browse libraries", style = MaterialTheme.typography.titleLarge)
-                Hint(state.libraries.filter { it.id in state.selectedLibraries }.joinToString { it.name }.ifBlank { "None selected" })
-                Primary("Choose libraries", enabled = !state.loading) { actions.showScreen(Screen.LIBRARIES) }
-                HorizontalDivider()
-                Text("Server administration", style = MaterialTheme.typography.titleLarge)
-                Hint("Create libraries, set folder paths, or grant access in Navidrome. Administrator access may be required.")
-                Hint("Opens your connected server in an external browser.")
-                OutlinedButton({
-                    val uri = Uri.parse(state.connection.baseUrl)
-                    if (uri.scheme !in listOf("https", "http") || uri.host.isNullOrBlank() || uri.userInfo != null) browserError = "The server address is not a valid HTTP or HTTPS address."
-                    else {
-                        try { context.startActivity(Intent(Intent.ACTION_VIEW, uri)); browserError = null }
-                        catch (_: android.content.ActivityNotFoundException) { browserError = "No browser is available to open this server." }
-                    }
-                }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Open Navidrome administration", style = MaterialTheme.typography.bodyMedium) }
-                ErrorMessage(browserError)
-            }
-            HorizontalDivider()
-            StorageSettings(state, actions)
-            ErrorMessage(state.error)
-            Spacer(Modifier.height(8.dp))
-        }
-    }
 }
 
 @Composable

@@ -60,13 +60,37 @@ class UpdateScreensTest {
         } finally { image.recycle() }
     }
     private val session = ListeningSession("test-server", "test-playlist", "Test playlist", listOf(Song("test-song", "Test song", "Test artist")))
-    private fun state(screen: Screen = Screen.SETTINGS, updates: UpdateUiState = UpdateUiState()) = AudioUiState(
+    private fun state(screen: Screen = Screen.SETTINGS_UPDATES, updates: UpdateUiState = UpdateUiState()) = AudioUiState(
         booting = false, screen = screen,
         connection = Connection("test-server", "Test server", "https://example.invalid", "test-user"),
         session = session, updates = updates,
     )
     private fun render(state: AudioUiState) {
         compose.setContent { AudioTheme { AudioApp(state, actions) { null } } }
+    }
+
+    @Test fun settingsOverviewShowsFourCategoriesWithoutInlineControls() {
+        val current = mutableStateOf(state(Screen.PLAYLISTS).navigateTo(Screen.SETTINGS))
+        actions.navigate = { current.value = current.value.navigateTo(it) }
+        compose.setContent { AudioTheme(JamThemeSelection(JamFlavor.APPLE)) { AudioApp(current.value, actions) { null } } }
+        listOf("Servers & libraries", "Storage & offline", "Theme", "App updates").forEach {
+            compose.onNodeWithText(it).assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp)
+        }
+        compose.onNodeWithTag("updates-check").assertDoesNotExist()
+        compose.onNodeWithTag("storage-offline").assertDoesNotExist()
+        compose.onNodeWithTag("theme-flavor-selector").assertDoesNotExist()
+        compose.onNodeWithTag("mini-player").assertIsDisplayed()
+        capture("settings-overview")
+        compose.onNodeWithTag("settings-updates").performClick()
+        compose.onNodeWithTag("updates-check").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithTag("settings-servers").performClick()
+        compose.onNodeWithText("Music servers").performClick()
+        compose.onNodeWithText("Add server").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Add server").assertIsDisplayed()
+        repeat(3) { InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK); compose.waitForIdle() }
+        compose.runOnIdle { assertEquals(Screen.PLAYLISTS, current.value.screen); assertEquals(session, current.value.session) }
     }
 
     @Test fun libraryNotificationRoutesToSettingsWithoutReplacingLibraryOrMiniPlayer() {
@@ -115,33 +139,51 @@ class UpdateScreensTest {
         compose.onNodeWithText("Played but evicted").assertExists()
     }
 
-    @Test fun settingsShowsStorageAndOfflineControls() {
-        render(state(Screen.SETTINGS))
-        compose.onNodeWithText("Storage & offline").performScrollTo().assertIsDisplayed()
+    @Test fun storagePageUsesPickersAndConfirmsClearWithoutDuplicatingSavedMusic() {
+        val current = mutableStateOf(state(Screen.SETTINGS_STORAGE))
+        actions.onStorage = { current.value = current.value.copy(storage = current.value.storage.copy(settings = it)) }
+        compose.setContent { AudioTheme(JamThemeSelection(JamFlavor.APPLE)) { AudioApp(current.value, actions) { null } } }
+        compose.onNodeWithText("Storage & offline").assertIsDisplayed()
+        compose.onAllNodesWithText("Saved music").assertCountEquals(1)
+        compose.onNodeWithTag("storage-custom").assertDoesNotExist()
+        capture("settings-storage")
         compose.onNodeWithTag("storage-auto-save").performScrollTo().assertIsOn()
         compose.onNodeWithTag("storage-mobile").performScrollTo().assertIsOff()
-        compose.onNodeWithTag("storage-offline").performScrollTo().assertIsOff()
-        compose.onNodeWithTag("storage-clear").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("storage-offline").performScrollTo().assertIsOff().performClick().assertIsOn()
+        compose.onNodeWithTag("storage-limit").performScrollTo().performClick()
+        compose.onNodeWithText("Custom…").performScrollTo().performClick()
+        compose.onNodeWithTag("storage-custom").performTextReplacement("0")
+        compose.onNodeWithText("Apply").assertIsNotEnabled()
+        compose.onNodeWithTag("storage-custom").performTextReplacement("1750")
+        compose.onNodeWithText("Apply").performClick()
+        compose.onNodeWithTag("storage-limit").assertTextContains("1750 MB")
+        compose.onNodeWithTag("storage-prefetch").performScrollTo().performClick()
+        compose.onNodeWithText("1 song").performScrollTo().performClick()
+        compose.onNodeWithTag("storage-prefetch").assertTextContains("1 song")
+        compose.onNodeWithTag("storage-clear").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals(0, actions.clears) }
+        compose.onNodeWithTag("storage-clear").performClick()
+        compose.onNodeWithText("Clear cache").performClick()
+        compose.runOnIdle { assertEquals(1, actions.clears) }
     }
 
-    @Test fun settingsShowsInlineUpdateCheckWithoutNavigatingAwayFromOtherControls() {
+    @Test fun updateCheckIsOnlyOnTheUpdatesPageAndDoesNotNavigate() {
         render(state(updates = UpdateUiState(installedVersion = "0.1.41")))
-        compose.onNodeWithText("Settings").assertIsDisplayed()
-        compose.onNodeWithText("Current Version: 0.1.41").assertIsDisplayed()
+        compose.onNodeWithText("App updates").assertIsDisplayed()
+        compose.onNodeWithText("Installed version").assertIsDisplayed()
+        compose.onNodeWithText("0.1.41").assertIsDisplayed()
         compose.onAllNodesWithTag("updates-check").assertCountEquals(1)
         compose.onNodeWithTag("updates-check").assertIsDisplayed().performClick()
-        compose.onNodeWithTag("settings-updates").assertDoesNotExist()
-        compose.onNodeWithText("Add another server").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Choose libraries").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("updates-check").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Servers & libraries").assertDoesNotExist()
+        compose.onNodeWithTag("theme-flavor-selector").assertDoesNotExist()
         compose.runOnIdle { assertEquals(emptyList<Screen>(), actions.screens); assertEquals(1, actions.checks) }
     }
 
-    @Test fun settingsDefaultsToDarkStrawberryWithThemeBetweenUpdatesAndConnection() {
-        render(state(Screen.SETTINGS))
-        val updates = compose.onNodeWithTag("settings-updates-panel").fetchSemanticsNode().boundsInRoot
-        val theme = compose.onNodeWithText("Theme").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        org.junit.Assert.assertTrue(updates.bottom <= theme.top)
+    @Test fun themePageDefaultsToDarkStrawberryAndKeepsTheCompactFlavorPicker() {
+        render(state(Screen.SETTINGS_THEME))
+        compose.onNodeWithText("Theme").assertIsDisplayed()
+        compose.onNodeWithTag("updates-check").assertDoesNotExist()
         compose.onNodeWithText("Dark").performScrollTo().assertIsSelected()
         compose.onNodeWithText("Light").assertIsNotSelected()
         compose.onNodeWithTag("theme-flavor-selector").performScrollTo().assertTextEquals("Strawberry").performClick()
@@ -154,19 +196,16 @@ class UpdateScreensTest {
         compose.onNodeWithTag("theme-flavor-sheet").assertDoesNotExist()
         compose.onNodeWithTag("theme-flavor-selector").assertTextEquals("Strawberry")
         compose.onNodeWithText("Original").assertDoesNotExist()
-        compose.onNodeWithText("Connection").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Add another server").assertExists()
+        compose.onNodeWithText("Music servers").assertDoesNotExist()
     }
 
-    @Test fun confirmedCurrentShowsCompactCardAndVersionBesideManualCheck() {
+    @Test fun confirmedCurrentShowsOneQuietStatusOnTheCheckRow() {
         render(state(updates = UpdateUiState(installedVersion = "0.1.41", lastCheckedAt = 1L)))
-        compose.onNodeWithText("Current Version: 0.1.41").assertIsDisplayed()
-        compose.onNodeWithText("Up to date").assertIsDisplayed()
-        compose.onNodeWithText("No newer Android version is available.").assertIsDisplayed()
-        val version = compose.onNodeWithText("Current Version: 0.1.41").fetchSemanticsNode().boundsInRoot
-        val check = compose.onNodeWithTag("updates-check").fetchSemanticsNode().boundsInRoot
-        org.junit.Assert.assertTrue(version.right <= check.left)
-        org.junit.Assert.assertTrue(version.center.y in check.top..check.bottom)
+        compose.onNodeWithText("Installed version").assertIsDisplayed()
+        compose.onNodeWithText("0.1.41").assertIsDisplayed()
+        compose.onAllNodesWithText("Up to date").assertCountEquals(1)
+        compose.onNodeWithTag("updates-check").assertTextContains("Up to date").assertIsDisplayed()
+        compose.onNodeWithText("No newer Android version is available.").assertDoesNotExist()
         compose.onNodeWithTag("updates-download").assertDoesNotExist()
         compose.onNodeWithTag("updates-install").assertDoesNotExist()
         compose.onNodeWithText("What’s new").assertDoesNotExist()
@@ -175,7 +214,7 @@ class UpdateScreensTest {
         compose.onNodeWithTag("updates-source").assertDoesNotExist()
         compose.onNodeWithText("Checks contact GitHub", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("Back").assertIsDisplayed()
-        compose.onNodeWithText("Settings").assertIsDisplayed()
+        compose.onNodeWithText("App updates").assertIsDisplayed()
         compose.onNodeWithTag("mini-player").assertIsDisplayed()
         if (InstrumentationRegistry.getArguments().getString("captureUpdates") == "true") {
             compose.waitForIdle()
@@ -531,7 +570,7 @@ class UpdateScreensTest {
             compose.onNodeWithTag("mini-player").assertIsDisplayed()
             compose.onNodeWithTag("updates-changelog").performScrollTo().performClick()
             compose.onNodeWithContentDescription("Back").assertIsDisplayed()
-            compose.onNodeWithText("Settings").assertIsDisplayed()
+            compose.onNodeWithText("App updates").assertIsDisplayed()
         }
     }
 
@@ -582,7 +621,7 @@ class UpdateScreensTest {
 
     @Test fun settingsPreservesFullWidthMiniPlayerAndReturnsToCaller() {
         render(state(Screen.PLAYER).navigateTo(Screen.SETTINGS))
-        compose.onNodeWithTag("updates-check").assertIsDisplayed()
+        compose.onNodeWithTag("settings-updates").assertIsDisplayed()
         val mini = compose.onNodeWithTag("mini-player").fetchSemanticsNode().boundsInRoot
         compose.onNodeWithTag("bottom-navigation").assertDoesNotExist()
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
@@ -594,7 +633,7 @@ class UpdateScreensTest {
 
     @Test fun uncheckedDoesNotClaimCurrentOrExposeRemovedSections() {
         render(state())
-        compose.onNodeWithText("Not checked yet").assertIsDisplayed()
+        compose.onNodeWithTag("updates-check").assertIsDisplayed()
         compose.onNodeWithText("Up to date").assertDoesNotExist()
         compose.onNodeWithTag("updates-current").assertDoesNotExist()
         compose.onNodeWithTag("updates-source").assertDoesNotExist()
@@ -623,10 +662,10 @@ class UpdateScreensTest {
     }
 
     @Test fun settingsWithoutAnAccountStillShowsUpdatesAndBackButNoPlayer() {
-        render(state().copy(session = null, connection = null))
+        render(state(Screen.SETTINGS).copy(session = null, connection = null))
         compose.onNodeWithTag("mini-player").assertDoesNotExist()
         compose.onNodeWithTag("player-toggle").assertDoesNotExist()
-        compose.onNodeWithTag("updates-check").assertIsDisplayed()
+        compose.onNodeWithTag("settings-updates").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.runOnIdle { assertEquals(listOf(Screen.WELCOME), actions.screens) }
     }
@@ -639,13 +678,18 @@ class UpdateScreensTest {
         var cancels = 0
         var installs = 0
         var pauses = 0
+        var clears = 0
+        var navigate: ((Screen) -> Unit)? = null
+        var onStorage: ((com.everyonesoftware.audio.data.OfflineSettings) -> Unit)? = null
+        override fun setOfflineSettings(settings: com.everyonesoftware.audio.data.OfflineSettings) { onStorage?.invoke(settings) }
+        override fun clearSongCache() { clears++ }
         override fun checkForUpdates() { checks++ }
         override fun retryUpdateChangelog() { changelogRetries++ }
         override fun downloadUpdate() { downloads++ }
         override fun cancelUpdateDownload() { cancels++ }
         override fun installUpdate(permissionOnly: Boolean) { installs++ }
         override fun pauseForUpdate() { pauses++ }
-        override fun showScreen(screen: Screen) { screens += screen }
+        override fun showScreen(screen: Screen) { screens += screen; navigate?.invoke(screen) }
         override fun connect(name: String, url: String, username: String, password: String) = Unit
         override fun setLibrary(id: String, selected: Boolean) = Unit
         override fun saveLibraries() = Unit
