@@ -61,5 +61,20 @@ public sealed class QueueScrollTests
         Assert.Equal((0, 34, 0), Sizes(shortPane.At(0)));
     }
 
+    [Fact]
+    public void EmptyPlayedFitsAShortPaneAndFirstVisitDoesNotMoveTheOffset()
+    {
+        var empty = new QueueScrollLayout(320, 68, 68, 816, EmptyPlayed: true);
+        var shortPane = new QueueScrollLayout(40, 40, 68, 816, EmptyPlayed: true);
+        Assert.Equal((40, 0, 0), Sizes(shortPane.At(shortPane.Minimum)));
+        Assert.Equal(shortPane.Start, shortPane.Minimum);
+        Assert.Equal(0, shortPane.At(shortPane.Start - 68).Older);
+        Assert.Equal(empty.Start, empty.Rebase(shortPane, shortPane.Start));
+
+        var firstVisit = empty with { EmptyPlayed = false };
+        Assert.Equal(empty.Start, firstVisit.Rebase(empty, empty.Start));
+        Assert.Equal(firstVisit.Room, firstVisit.At(firstVisit.Start).Played);
+    }
+
     private static (double, double, double) Sizes(QueueScrollFrame frame) => (frame.Played, frame.Current, frame.Upcoming);
 }

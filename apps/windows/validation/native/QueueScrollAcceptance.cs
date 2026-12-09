@@ -21,7 +21,6 @@ public sealed partial class MainWindow
         connectionLease = connectionGate.Begin();
         queue = Enumerable.Range(0, 52).Select(i => new Song($"queue-{i}", $"Queue fixture {i}", "Fixture artist", "Fixture album", null, 120)).ToList();
         playbackOrder = new PlaybackOrder(queue, 0, false, false);
-        for (int i = 0; i < 24; i++) { playbackOrder.MarkStarted(); playbackOrder.MoveNext(); }
         queueIndex = playbackOrder.Current;
         RenderQueue();
         var headers = new[] { C<Button>("PlayedJump"), C<Button>("NowPlayingJump"), C<Button>("UpNextJump") };
@@ -31,6 +30,29 @@ public sealed partial class MainWindow
         bool Near(double a, double b) => Math.Abs(a - b) < 1;
         double Space(string name) => C<RowDefinition>(name).ActualHeight;
         bool TrackRealized(ListView list, int index) => list.ContainerFromIndex(index) is ListViewItem { ActualHeight: > 0 };
+        ScrollQueueBy(-2 * QueueRowHeight);
+        await NativeAcceptance.WaitAsync(() => TrackRealized(playedBody.List, 0));
+        root.UpdateLayout();
+        var emptyPlayedRow = (ListViewItem)playedBody.List.ContainerFromIndex(0);
+        NativeRequire(checks, "emptyPlayedStopsAtOneRow", Near(Space("PlayedSpace"), QueueRowHeight) &&
+            Near(emptyPlayedRow.ActualHeight, QueueRowHeight) && HeadersVisible());
+        NativeRequire(checks, "emptyPlayedKeepsCurrentAndUpcomingVisible",
+            Near(Space("CurrentQueueSpace"), QueueRowHeight) && Space("UpNextSpace") > 0);
+        var emptyPlayedY = Y(emptyPlayedRow);
+        ScrollQueueBy(-QueueRowHeight);
+        root.UpdateLayout();
+        NativeRequire(checks, "extraScrollDoesNotMoveEmptyPlayedRow", Near(Y(emptyPlayedRow), emptyPlayedY));
+        ScrollQueueBy(QueueRowHeight);
+        NativeInvoke("PlayedJump");
+        await NativeAcceptance.WaitAsync(() => queueJumpTimer is null && TrackRealized(playedBody.List, 0));
+        root.UpdateLayout();
+        NativeRequire(checks, "emptyPlayedJumpStopsAtOneRow", Near(Space("PlayedSpace"), QueueRowHeight) &&
+            Near(Y((ListViewItem)playedBody.List.ContainerFromIndex(0)), emptyPlayedY));
+
+        for (int i = 0; i < 24; i++) { playbackOrder.MarkStarted(); playbackOrder.MoveNext(); }
+        queueIndex = playbackOrder.Current;
+        ResetQueueScroll();
+        RenderQueue();
         await NativeAcceptance.WaitAsync(() => TrackRealized(currentQueueBody.List, 0) && TrackRealized(upcomingBody.List, 0));
         NativeRequire(checks, "defaultCurrentAndUpcoming", Near(Space("CurrentQueueSpace"), currentQueueBody.List.ActualHeight) &&
             Near(Space("CurrentQueueSpace"), ((ListViewItem)currentQueueBody.List.ContainerFromIndex(0)).ActualHeight) &&

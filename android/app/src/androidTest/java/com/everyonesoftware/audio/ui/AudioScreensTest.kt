@@ -4,9 +4,11 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -413,6 +415,46 @@ class AudioScreensTest {
         compose.onNodeWithText("Played").performClick()
         compose.onNodeWithText("No songs played yet.").assertIsDisplayed()
         compose.onNodeWithText("Up next").assertIsDisplayed()
+    }
+
+    @Test fun queueEmptyPlayedStopsAfterOneSongRow() {
+        val saved = ListeningSession(connection.id, "p", "Playlist", List(30) { song.copy(title = "Track $it") })
+        render(playerState().copy(screen = Screen.QUEUE, session = saved))
+        val now = compose.onNodeWithText("Now playing")
+        val initialTop = now.fetchSemanticsNode().boundsInRoot.top
+        val rowHeight = compose.onNodeWithTag("queue-current").fetchSemanticsNode().boundsInRoot.height
+        val hint = compose.onNodeWithText("No songs played yet.")
+        val viewport = compose.onNodeWithTag("queue-songs")
+
+        viewport.performTouchInput { down(center); moveBy(Offset(0f, rowHeight * 2)); cancel() }
+        val hintBounds = hint.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(rowHeight, now.fetchSemanticsNode().boundsInRoot.top - initialTop, 1f)
+        viewport.performTouchInput { down(center); moveBy(Offset(0f, rowHeight)); cancel() }
+        assertEquals(hintBounds, hint.fetchSemanticsNode().boundsInRoot)
+        assertEquals(rowHeight, compose.onNodeWithTag("queue-current").fetchSemanticsNode().boundsInRoot.height, 1f)
+        compose.onNodeWithTag("queue-next-0").assertIsDisplayed()
+
+        scrollQueueBy(rowHeight)
+        hint.assertDoesNotExist()
+        compose.onNodeWithText("Played").performClick()
+        assertEquals(hintBounds, hint.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test fun queueEmptyPlayedStopsAtHeaderTargetInShortViewport() {
+        compose.setContent {
+            AudioTheme {
+                QueueScrollViewport(Modifier.size(240.dp, 204.dp), playedRowCount = 0, hasCurrent = true,
+                    upcomingRowCount = 1,
+                    header = { section, modifier, _, jump -> Text(section.name, modifier.clickable(onClick = jump)) },
+                    playedKey = { it }, upcomingKey = { it }, current = {},
+                    played = { Text("No songs played yet.") }, upcoming = {})
+            }
+        }
+        compose.onNodeWithText("PLAYED").performClick()
+        val hint = compose.onNodeWithText("No songs played yet.").assertIsDisplayed()
+        val bounds = hint.fetchSemanticsNode().boundsInRoot
+        scrollQueueBy(-500f)
+        assertEquals(bounds, hint.fetchSemanticsNode().boundsInRoot)
     }
 
     private fun scrollQueueBy(delta: Float) {

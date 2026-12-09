@@ -946,7 +946,7 @@ private fun Queue(state: AudioUiState, actions: AudioUiActions, artworkUrl: (Str
         key(session?.connectionId, session?.queueId) {
             QueueScrollViewport(
                 Modifier.weight(1f).fillMaxWidth(),
-                playedRowCount = history.size.coerceAtLeast(1), hasCurrent = currentIndex != null,
+                playedRowCount = history.size, hasCurrent = currentIndex != null,
                 upcomingRowCount = nextCount + 1,
                 header = { section, modifier, expanded, jump ->
                     QueueHeader(section, modifier, expanded, jump, history.size, nextCount, currentIndex != null,

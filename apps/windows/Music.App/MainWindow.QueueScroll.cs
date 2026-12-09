@@ -130,7 +130,8 @@ public sealed partial class MainWindow
         if (queueSections.ActualWidth <= 0 || C<Border>("QueuePane").Visibility != Visibility.Visible) return;
         double headerHeight = queueSections.RowDefinitions[0].Height.Value + queueSections.RowDefinitions[2].Height.Value + queueSections.RowDefinitions[4].Height.Value;
         double room = Math.Max(0, queueSections.ActualHeight - headerHeight);
-        var next = new QueueScrollLayout(room, Math.Min(room, QueueRowHeight), playedBody.Extent, upcomingBody.Extent);
+        var next = new QueueScrollLayout(room, Math.Min(room, QueueRowHeight), playedBody.Extent, upcomingBody.Extent,
+            EmptyPlayed: (playbackOrder?.Played.Count ?? 0) == 0);
         if (next != queueScrollLayout)
         {
             StopQueueJump();
@@ -156,7 +157,7 @@ public sealed partial class MainWindow
     private void JumpQueue(QueueSection section)
     {
         if (queueJumpTarget == section || (!queueDirectJump && queueScrollLayout.IsExpanded(section, queueScrollOffset))) return;
-        bool direct = section != QueueSection.NowPlaying && (queueDirectJump || queueScrollLayout.IsExpanded(
+        bool direct = !queueScrollLayout.EmptyPlayed && section != QueueSection.NowPlaying && (queueDirectJump || queueScrollLayout.IsExpanded(
             section == QueueSection.Played ? QueueSection.UpNext : QueueSection.Played, queueScrollOffset));
         StopQueueJump();
         double from = queueScrollOffset, to = queueScrollLayout.Target(section);
