@@ -417,6 +417,41 @@ class AudioScreensTest {
         compose.onNodeWithText("Up next").assertIsDisplayed()
     }
 
+    @Test fun queueShortPlayedStopsWhenAllFourSongsAreVisible() {
+        val saved = ListeningSession(connection.id, "p", "Playlist", List(30) { song.copy(title = "Track $it") },
+            index = 4, played = (0 until 4).toList())
+        render(playerState().copy(screen = Screen.QUEUE, session = saved))
+        val played = compose.onNodeWithText("Played")
+        val now = compose.onNodeWithText("Now playing")
+        val initialTop = now.fetchSemanticsNode().boundsInRoot.top
+        val current = compose.onNodeWithTag("queue-current")
+        val rowHeight = current.fetchSemanticsNode().boundsInRoot.height
+        val viewport = compose.onNodeWithTag("queue-songs")
+        fun dragTowardPlayed() = viewport.performTouchInput {
+            down(topCenter + Offset(0f, rowHeight / 2)); moveBy(Offset(0f, rowHeight * 5)); cancel()
+        }
+
+        dragTowardPlayed()
+        assertEquals("Played must not expand past its four song rows", rowHeight * 4,
+            now.fetchSemanticsNode().boundsInRoot.top - initialTop, 1f)
+        val playedBounds = (0 until 4).map {
+            compose.onNodeWithTag("queue-played-$it").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        assertEquals(played.fetchSemanticsNode().boundsInRoot.bottom, playedBounds.first().top, 1f)
+        assertEquals(rowHeight, current.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.height, 1f)
+        dragTowardPlayed()
+        assertEquals(playedBounds.first(), compose.onNodeWithTag("queue-played-0").fetchSemanticsNode().boundsInRoot)
+
+        compose.onNodeWithText("Up next").performClick()
+        played.performClick()
+        assertEquals(playedBounds, (0 until 4).map {
+            compose.onNodeWithTag("queue-played-$it").fetchSemanticsNode().boundsInRoot
+        })
+        current.assertIsDisplayed()
+        compose.onNodeWithTag("queue-next-0").assertIsDisplayed()
+        captureOutputEvidence("queue-short-played", compose.onRoot())
+    }
+
     @Test fun queueEmptyPlayedStopsAfterOneSongRow() {
         val saved = ListeningSession(connection.id, "p", "Playlist", List(30) { song.copy(title = "Track $it") })
         render(playerState().copy(screen = Screen.QUEUE, session = saved))

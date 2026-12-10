@@ -49,7 +49,33 @@ public sealed partial class MainWindow
         NativeRequire(checks, "emptyPlayedJumpStopsAtOneRow", Near(Space("PlayedSpace"), QueueRowHeight) &&
             Near(Y((ListViewItem)playedBody.List.ContainerFromIndex(0)), emptyPlayedY));
 
-        for (int i = 0; i < 24; i++) { playbackOrder.MarkStarted(); playbackOrder.MoveNext(); }
+        for (int i = 0; i < 2; i++) { playbackOrder.MarkStarted(); playbackOrder.MoveNext(); }
+        queueIndex = playbackOrder.Current;
+        ResetQueueScroll();
+        RenderQueue();
+        ScrollQueueBy(-queueScrollLayout.Room);
+        await NativeAcceptance.WaitAsync(() => TrackRealized(playedBody.List, 0) && TrackRealized(playedBody.List, 1));
+        root.UpdateLayout();
+        double shortHistoryY = Y((ListViewItem)playedBody.List.ContainerFromIndex(0));
+        NativeRequire(checks, "shortPlayedStopsAtRowsWithoutGap", Near(Space("PlayedSpace"), 2 * QueueRowHeight) &&
+            Near(shortHistoryY, Y(headers[0]) + headers[0].ActualHeight) &&
+            Near(Space("CurrentQueueSpace"), QueueRowHeight) && Space("UpNextSpace") > 0 && HeadersVisible());
+        ScrollQueueBy(-QueueRowHeight);
+        root.UpdateLayout();
+        NativeRequire(checks, "extraScrollDoesNotMoveShortPlayed", Near(shortHistoryY, Y((ListViewItem)playedBody.List.ContainerFromIndex(0))));
+        NativeInvoke("NowPlayingJump");
+        await NativeAcceptance.WaitAsync(() => queueJumpTimer is null && queueScrollOffset == 0);
+        root.UpdateLayout();
+        NativeRequire(checks, "nowPlayingCollapsesShortPlayed", Space("PlayedSpace") == 0);
+        NativeInvoke("UpNextJump");
+        await NativeAcceptance.WaitAsync(() => queueJumpTimer is null && queueScrollOffset == queueScrollLayout.End);
+        NativeInvoke("PlayedJump");
+        await NativeAcceptance.WaitAsync(() => queueJumpTimer is null && TrackRealized(playedBody.List, 0));
+        root.UpdateLayout();
+        NativeRequire(checks, "shortPlayedJumpMatchesScrollStop", Near(shortHistoryY, Y((ListViewItem)playedBody.List.ContainerFromIndex(0))) &&
+            Near(Space("PlayedSpace"), 2 * QueueRowHeight) && Near(Space("CurrentQueueSpace"), QueueRowHeight));
+
+        for (int i = 2; i < 24; i++) { playbackOrder.MarkStarted(); playbackOrder.MoveNext(); }
         queueIndex = playbackOrder.Current;
         ResetQueueScroll();
         RenderQueue();

@@ -157,7 +157,7 @@ public sealed partial class MainWindow
     private void JumpQueue(QueueSection section)
     {
         if (queueJumpTarget == section || (!queueDirectJump && queueScrollLayout.IsExpanded(section, queueScrollOffset))) return;
-        bool direct = !queueScrollLayout.EmptyPlayed && section != QueueSection.NowPlaying && (queueDirectJump || queueScrollLayout.IsExpanded(
+        bool direct = queueScrollLayout.CanJumpAcrossLists && section != QueueSection.NowPlaying && (queueDirectJump || queueScrollLayout.IsExpanded(
             section == QueueSection.Played ? QueueSection.UpNext : QueueSection.Played, queueScrollOffset));
         StopQueueJump();
         double from = queueScrollOffset, to = queueScrollLayout.Target(section);

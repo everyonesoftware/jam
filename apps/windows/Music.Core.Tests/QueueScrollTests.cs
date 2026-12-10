@@ -62,6 +62,26 @@ public sealed class QueueScrollTests
     }
 
     [Fact]
+    public void ShortPlayedStopsAtItsRowsForBothScrollingAndHeaderJumps()
+    {
+        var layout = new QueueScrollLayout(420, 68, 272, 816);
+        double target = layout.Target(QueueSection.Played);
+        Assert.Equal(-272, target);
+        Assert.Equal(target, layout.Minimum);
+        Assert.Equal((272, 68, 80), Sizes(layout.At(target)));
+        Assert.Equal(layout.At(target), layout.At(target - 100));
+        Assert.Equal(0, layout.At(target).Older);
+        Assert.False(layout.IsExpanded(QueueSection.NowPlaying, target));
+        Assert.True(layout.IsExpanded(QueueSection.NowPlaying, target + 1));
+
+        var shorter = layout with { Room = 250 };
+        Assert.Equal(shorter.Start, shorter.Rebase(layout, target));
+        Assert.Equal(22, shorter.At(shorter.Minimum).Older);
+        Assert.Equal(target, layout.Rebase(shorter, shorter.Minimum));
+        Assert.Equal(-120, layout.Rebase(shorter, -120));
+    }
+
+    [Fact]
     public void EmptyPlayedFitsAShortPaneAndFirstVisitDoesNotMoveTheOffset()
     {
         var empty = new QueueScrollLayout(320, 68, 68, 816, EmptyPlayed: true);
@@ -73,7 +93,7 @@ public sealed class QueueScrollTests
 
         var firstVisit = empty with { EmptyPlayed = false };
         Assert.Equal(empty.Start, firstVisit.Rebase(empty, empty.Start));
-        Assert.Equal(firstVisit.Room, firstVisit.At(firstVisit.Start).Played);
+        Assert.Equal(68, firstVisit.At(firstVisit.Start).Played);
     }
 
     private static (double, double, double) Sizes(QueueScrollFrame frame) => (frame.Played, frame.Current, frame.Upcoming);

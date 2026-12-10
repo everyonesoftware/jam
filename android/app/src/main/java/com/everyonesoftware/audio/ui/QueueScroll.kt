@@ -44,15 +44,18 @@ internal enum class QueueSection { PLAYED, CURRENT, UP_NEXT }
 private class QueueGeometry(
     val room: Int,
     val track: Int,
-    private val playedCapacity: Int,
     private val historyHeight: Int,
     private val emptyPlayed: Boolean,
     upcomingHeight: Int,
 ) {
+    private val playedCapacity = minOf(room, historyHeight)
     private val playedEnd = -playedCapacity.toFloat()
     private val upNextStart = track.toFloat()
-    val minOffset = if (emptyPlayed) playedEnd else playedEnd - (historyHeight - room).coerceAtLeast(0)
+    private val historyOverflow = if (emptyPlayed) 0 else historyHeight - playedCapacity
+    val minOffset = playedEnd - historyOverflow
     val maxOffset = upNextStart + (upcomingHeight - room).coerceAtLeast(0)
+    // A short history leaves space for the current song instead of collapsing it for a direct jump.
+    val canJumpAcrossLists = !emptyPlayed && playedCapacity == room
 
     fun target(section: QueueSection) = when (section) {
         QueueSection.PLAYED -> playedEnd
@@ -62,13 +65,15 @@ private class QueueGeometry(
 
     fun expanded(section: QueueSection, offset: Float, direct: Boolean) = when (section) {
         QueueSection.PLAYED -> offset <= playedEnd
-        QueueSection.CURRENT -> track > 0 && !direct && offset in (track - room).toFloat()..0f
+        // A fully shown short history still owns the scroll position, even if the current row fits.
+        QueueSection.CURRENT -> track > 0 && !direct && (emptyPlayed || offset > playedEnd) &&
+            offset in (track - room).toFloat()..0f
         QueueSection.UP_NEXT -> offset >= upNextStart
     }
 
     fun panes(offset: Float, direct: Boolean): QueuePanes {
         // First make room for the current song. Then trade list space at full current height.
-        // The empty-history limit stops the gesture early; it does not squeeze out the current row.
+        // A short history stops the gesture early; it does not squeeze out the current row.
         val current = if (direct) 0 else minOf(offset + room, upNextStart - offset)
             .coerceIn(0f, track.toFloat()).roundToInt()
         val played = if (direct) playedCapacity * ((upNextStart - offset) / (upNextStart - playedEnd)).coerceIn(0f, 1f)
@@ -111,10 +116,8 @@ internal fun QueueScrollViewport(
         val headerPx = with(density) { headerDp.roundToPx() }.coerceAtMost(constraints.maxHeight / 3)
         val room = constraints.maxHeight - 3 * headerPx
         val geometry = remember(room, rowPx, hasCurrent, playedRowCount, upcomingRowCount) {
-            val emptyPlayed = playedRowCount == 0
-            val playedCapacity = if (emptyPlayed) minOf(room, rowPx) else room
-            QueueGeometry(room, if (hasCurrent) minOf(room, rowPx) else 0, playedCapacity, playedRows * rowPx,
-                emptyPlayed, upcomingRowCount * rowPx)
+            QueueGeometry(room, if (hasCurrent) minOf(room, rowPx) else 0, playedRows * rowPx,
+                playedRowCount == 0, upcomingRowCount * rowPx)
         }
         var savedOffset by rememberSaveable { mutableFloatStateOf(0f) }
         val offset = savedOffset.coerceIn(geometry.minOffset, geometry.maxOffset)
@@ -133,7 +136,7 @@ internal fun QueueScrollViewport(
         fun jump(section: QueueSection) {
             if (geometry.expanded(section, offset, direct) || directJump == section) return
             if (section == QueueSection.CURRENT && !hasCurrent) return
-            val acrossLists = playedRowCount > 0 && section != QueueSection.CURRENT && (direct || when (section) {
+            val acrossLists = geometry.canJumpAcrossLists && section != QueueSection.CURRENT && (direct || when (section) {
                 QueueSection.PLAYED -> geometry.expanded(QueueSection.UP_NEXT, offset, false)
                 QueueSection.UP_NEXT -> geometry.expanded(QueueSection.PLAYED, offset, false)
                 QueueSection.CURRENT -> false

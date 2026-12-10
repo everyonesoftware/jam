@@ -7,10 +7,11 @@ internal readonly record struct QueueScrollFrame(double Played, double Current, 
 internal readonly record struct QueueScrollLayout(double Room, double Track, double HistoryExtent, double UpcomingExtent,
     bool EmptyPlayed = false)
 {
-    private double PlayedCapacity => EmptyPlayed ? Math.Min(Room, HistoryExtent) : Room;
+    private double PlayedCapacity => Math.Min(Room, HistoryExtent);
+    public bool CanJumpAcrossLists => !EmptyPlayed && PlayedCapacity == Room;
     public double Start => -PlayedCapacity;
     public double End => Track;
-    public double Minimum => EmptyPlayed ? Start : Start - Math.Max(0, HistoryExtent - Room);
+    public double Minimum => EmptyPlayed ? Start : Start - (HistoryExtent - PlayedCapacity);
     public double Maximum => End + Math.Max(0, UpcomingExtent - Room);
 
     public QueueScrollFrame At(double offset, bool direct = false)
@@ -18,7 +19,7 @@ internal readonly record struct QueueScrollLayout(double Room, double Track, dou
         offset = Math.Clamp(offset, Minimum, Maximum);
         // Outside the two edges only the list's scroll offset changes. Inside,
         // give up exactly one track before exposing the opposite list.
-        // The empty-history limit stops the gesture early; it does not squeeze out the current row.
+        // Short histories stop the gesture early without squeezing out the current row.
         double current = direct ? 0 : Math.Clamp(Math.Min(offset + Room, End - offset), 0, Track);
         double played = direct && PlayedCapacity > 0
             ? PlayedCapacity * Math.Clamp((End - offset) / (End - Start), 0, 1)
@@ -30,7 +31,7 @@ internal readonly record struct QueueScrollLayout(double Room, double Track, dou
     public bool IsExpanded(QueueSection section, double offset) => section switch
     {
         QueueSection.Played => offset <= Start,
-        QueueSection.NowPlaying => offset >= Track - Room && offset <= 0,
+        QueueSection.NowPlaying => offset >= Track - Room && offset <= 0 && (EmptyPlayed || offset > Start || offset == 0),
         _ => offset >= End,
     };
 
@@ -46,6 +47,9 @@ internal readonly record struct QueueScrollLayout(double Room, double Track, dou
         if (previous.Room <= 0 || offset == 0) return 0;
         if (offset < 0 && (EmptyPlayed || previous.EmptyPlayed))
             return EmptyPlayed && previous.EmptyPlayed && offset <= previous.Start ? Start : Math.Clamp(offset, Minimum, Maximum);
+        // Preserve a partial reveal in DIPs when either history cannot fill the viewport.
+        if (offset < 0 && offset > previous.Start && (PlayedCapacity < Room || previous.PlayedCapacity < previous.Room))
+            return Math.Clamp(offset, Minimum, Maximum);
         double oldTrade = previous.Room - previous.Track, trade = Room - Track;
         double rebased = offset <= previous.Start ? Start + offset - previous.Start
             : offset < -oldTrade ? Start + Track * ((offset - previous.Start) / previous.Track)
